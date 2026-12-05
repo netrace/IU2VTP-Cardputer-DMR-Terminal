@@ -244,4 +244,4 @@ Active amateur-radio software project. Test carefully after changes to:
 
 **IU2VTP**
 
-Amateur radio software project for M5Stack Cardputer.
+Amateur radio software project for M5Stack Cardputer, developed with the help of [Claude Code](https://claude.com/claude-code).
