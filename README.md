@@ -303,13 +303,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.3.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.3.1.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.3.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.3.1_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -345,10 +345,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.3.0
+v1.3.1
 ```
 
-v1.3.0 adds the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
+v1.3.1 fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
+
+v1.3.0 added the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
 
 v1.2.0 rebuilt the firmware from scratch:
 
@@ -361,7 +363,7 @@ v1.2.0 rebuilt the firmware from scratch:
 
 Protocol framing, the DMR AMBE mapping and the stored settings are unchanged: configuration is kept on upgrade.
 
-**Validation status.** RX, display, keyboard, Wi-Fi and the Rewind login have been tested live on a Cardputer with real traffic. **TX / PTT has not yet been validated on the air with v1.2.0**, and the RadioID lookup is awaiting confirmation on real calls.
+**Validation status.** Tested live on a Cardputer with real traffic: RX, display, keyboard, Wi-Fi, the Rewind login and **TX with G0 PTT as a private call to the BrandMeister Parrot (9990)**, including transmissions longer than 15 seconds and private call RX of the Parrot reply. Group TX uses the same path but has not yet been confirmed on the air, and the RadioID lookup is awaiting confirmation on real calls.
 
 ## Development
 

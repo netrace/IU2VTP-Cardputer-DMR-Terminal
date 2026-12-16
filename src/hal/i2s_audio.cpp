@@ -17,8 +17,9 @@ inline int32_t volumeToQ15(uint8_t v)
 }
 
 // Microphone: the vendor PDM path averages 2x oversampled data with a
-// magnification of 16, a net gain of about 8 after DC removal.
-constexpr int32_t MIC_GAIN = 8;
+// magnification of 16, a net gain of about 8 after DC removal. Raised to 10
+// (+2 dB) after the first on air test with the Parrot.
+constexpr int32_t MIC_GAIN = 10;
 
 constexpr size_t SPK_CHUNK = 160;             // 8 kHz input samples per pass
 constexpr size_t MIC_CHUNK = 320;
