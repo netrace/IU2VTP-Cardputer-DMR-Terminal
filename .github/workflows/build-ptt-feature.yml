@@ -166,3 +166,10 @@ jobs:
             ${{ steps.fw.outputs.full }}
             ${{ steps.fw.outputs.full }}.sha256
           if-no-files-found: error
+
+      - name: Upload firmware ELF (symbols, to decode crash backtraces)
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-elf-v${{ steps.fw.outputs.version }}
+          path: .pio/build/m5stack-stamps3/firmware.elf
+          if-no-files-found: error
