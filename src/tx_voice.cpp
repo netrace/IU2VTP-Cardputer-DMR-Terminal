@@ -3,15 +3,19 @@
 #include <string.h>
 
 #include "app_config.h"
+#include "audio_agc.h"
 #include "audio_hw.h"
 #include "dmr_ambe_mapping.h"
-#include "g711.h"
 #include "hal/i2s_audio.h"
 #include "net_rewind.h"
 #include "notice.h"
 #include "rtos.h"
 #include "rx_audio.h"
 #include "tx_ambe_encoder.h"
+
+extern "C" {
+#include <mbelib.h>
+}
 
 namespace {
 
@@ -252,12 +256,14 @@ void runSession(const TxRequest& req)
     xEventGroupClearBits(g_events, EV_TX_ACTIVE);
 }
 
-// Records MIC_TEST_MS of microphone audio (same path and gain as TX,
-// stored as G.711 mu-law) and plays it back on the speaker.
+// Microphone test "as others hear you": records MIC_TEST_MS through the TX
+// chain (mic gain, blip25 AMBE+2 encoder, DMR interleave), then plays it
+// back through the RX chain (DMR deinterleave, mbelib, AGC with the current
+// settings, speaker volume). Only the 9 byte AMBE frames are stored.
 void runMicTest()
 {
-    const size_t frames = MIC_TEST_MS / 20;
-    uint8_t* rec = static_cast<uint8_t*>(malloc(frames * PCM_SAMPLES_8K));
+    const size_t maxFrames = MIC_TEST_MS / 20;
+    uint8_t* rec = static_cast<uint8_t*>(malloc(maxFrames * 9));
     if (!rec) {
         s_micTestPhase = MIC_TEST_IDLE;
         noticeError("Mic test: not enough memory");
@@ -275,27 +281,46 @@ void runMicTest()
     s_micTestPhase = MIC_TEST_RECORDING;
 
     size_t got = 0;
-    if (hal::micStart()) {
+    const bool haveEncoder = encoderStart();
+    if (!haveEncoder) {
+        noticeError("Mic test: AMBE encoder failed");
+    } else if (hal::micStart()) {
         PcmFrame frame;
         // Discard the first 100 ms while the PDM filter and DC blocker settle.
         for (int i = 0; i < 5; ++i) captureFrame(frame, pdMS_TO_TICKS(40));
-        while (got < frames && captureFrame(frame, pdMS_TO_TICKS(40))) {
-            uint8_t* dst = rec + got * PCM_SAMPLES_8K;
-            for (size_t i = 0; i < PCM_SAMPLES_8K; ++i) dst[i] = g711Encode(frame.pcm[i]);
+        uint8_t canonical[TX_AMBE_FRAME_BYTES];
+        while (got < maxFrames && captureFrame(frame, pdMS_TO_TICKS(40))) {
+            if (!txAmbeEncodePcm160(frame.pcm, canonical)) continue;
+            dmrCanonical72ToInterleaved(canonical, rec + got * 9);   // exactly as on air
             ++got;
         }
         hal::micStop();
     } else {
         noticeError("Mic test: microphone failed");
     }
+    if (haveEncoder) txAmbeEncoderEnd();
 
     if (got) {
         s_micTestPhaseStartMs = millis();
         s_micTestPhase = MIC_TEST_PLAYING;
+
+        // Decode with a private decoder state, like a fresh incoming call.
+        static mbe_parms cur, prev, prevEnhanced;
+        mbe_initMbeParms(&cur, &prev, &prevEnhanced);
+        AudioAgc agcState = {agc::GAIN_START, 0, 0};
+        agcReset(agcState);
+
+        float synth[PCM_SAMPLES_8K];
         int16_t pcm[PCM_SAMPLES_8K];
         for (size_t f = 0; f < got; ++f) {
-            const uint8_t* src = rec + f * PCM_SAMPLES_8K;
-            for (size_t i = 0; i < PCM_SAMPLES_8K; ++i) pcm[i] = g711Decode(src[i]);
+            char ambe_fr[4][24];
+            char ambe_d[49] = {0};
+            dmrInterleaved72ToMbelib(rec + f * 9, ambe_fr);
+            int errs = 0, errs2 = 0;
+            char errStr[64] = {0};
+            mbe_processAmbe3600x2450Framef(synth, &errs, &errs2, errStr, ambe_fr, ambe_d,
+                                           &cur, &prev, &prevEnhanced, 1);
+            agcProcess(agcState, synth, pcm, PCM_SAMPLES_8K);
             if (!audioHwPlayHeld(pcm, PCM_SAMPLES_8K)) break;
         }
         vTaskDelay(pdMS_TO_TICKS(260));   // let the DMA ring drain before releasing
@@ -303,7 +328,7 @@ void runMicTest()
     audioHwReleaseFromTx();
     free(rec);
     s_micTestPhase = MIC_TEST_IDLE;
-    Serial.printf("[MICTEST] %u frames, peak %lu\n", (unsigned)got, (unsigned long)s_micPeak);
+    Serial.printf("[MICTEST] %u AMBE frames, mic peak %lu\n", (unsigned)got, (unsigned long)s_micPeak);
 }
 
 void txVoiceTask(void*)

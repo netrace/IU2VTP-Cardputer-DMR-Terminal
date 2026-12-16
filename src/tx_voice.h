@@ -38,7 +38,9 @@ void txVoiceStop();                        // PTT released
 
 bool txVoiceActive();
 
-// Microphone test: record 3 s, then play back on the speaker.
+// Microphone test "as others hear you": records 3 s through the TX chain
+// (mic gain, AMBE+2 encoder) and plays it back through the RX chain
+// (AMBE decoder, AGC, volume).
 enum MicTestPhase : uint8_t { MIC_TEST_IDLE, MIC_TEST_RECORDING, MIC_TEST_PLAYING };
 void txVoiceMicTest();
 MicTestPhase txVoiceMicTestPhase();

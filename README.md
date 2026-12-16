@@ -86,7 +86,7 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The
 | **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
 | **Settings** (`M`) | Networks, Talkgroups, Last heard, Audio, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
-| **Audio** | Volume; microphone gain (-6 to +12 dB, default +2); RX auto level (AGC) on/off, loudness (low, medium, high) and max boost (+6, +12, +18 dB); **microphone test**: records 3 s with a live level meter and plays it back, to tune the gain without going on air. LEFT/RIGHT or `-`/`=` adjust, settings are saved automatically. |
+| **Audio** | Volume; microphone gain (-6 to +12 dB, default +2); RX auto level (AGC) on/off, loudness (low, medium, high) and max boost (+6, +12, +18 dB); **mic test "hear yourself"**: records 3 s with a live level meter through the TX chain (mic gain, AMBE+2 encoder) and plays it back through the RX chain (AMBE decoder, AGC, volume), so you hear yourself as other stations do and can tune every setting without going on air. LEFT/RIGHT or `-`/`=` adjust, settings are saved automatically. |
 
 **Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot** (marked PRIV). The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
 
@@ -350,7 +350,7 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 v1.4.0
 ```
 
-v1.4.0 adds the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a microphone test that records 3 seconds and plays them back.
+v1.4.0 adds the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a "hear yourself" microphone test: 3 seconds go through the AMBE+2 encoder and back through the decoder and AGC, exactly as other stations receive you.
 
 v1.3.1 showed the PTT destination on the home screen: the talkgroup with a green GROUP tag, or the private contact (number and callsign or service name, e.g. 9990 Parrot) with a yellow PRIVATE tag. It lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
 

@@ -323,7 +323,7 @@ void audioRow(int i, ListRow& r)
             if (!settings.agcEnabled) r.color = C_FAINT;
             break;
         case AI_MIC_TEST:
-            snprintf(r.left, sizeof(r.left), "Microphone test (3 s)");
+            snprintf(r.left, sizeof(r.left), "Mic test: hear yourself");
             snprintf(r.right, sizeof(r.right), "ENTER");
             r.color = C_ACCENT;
             break;
@@ -358,9 +358,10 @@ void renderAudio()
                             peak < 3000 ? "Quiet: speak up or raise gain" : "Good level", C_DIM);
     } else {
         g.drawRoundRect(x, y, w, h, 4, C_OK);
-        text(x + 8, y + 8, "Playing back...", C_TEXT);
+        text(x + 8, y + 8, "As others hear you...", C_TEXT);
         drawBar(x + 8, y + 26, w - 16, 10, ms > 3000 ? 3000 : ms, 3000, C_OK);
-        snprintf(buf, sizeof(buf), "Mic gain %+d dB", settings.micGainDb);
+        snprintf(buf, sizeof(buf), "Mic %+d dB  AGC %s", settings.micGainDb,
+                 settings.agcEnabled ? "on" : "off");
         text(x + 8, y + 46, buf, C_DIM);
     }
 }
