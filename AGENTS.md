@@ -55,6 +55,7 @@ Voice LC uses:
 - I edits private destination DMR ID
 - group mode targets `activeTG`
 - private mode does not alter `activeTG`
+- group PTT is blocked while the TG is busy; private PTT is not (it does not reach the TG)
 - half-duplex only
 - BUSY / FAILURE / network loss abort TX
 - maximum TX duration must remain bounded

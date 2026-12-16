@@ -252,8 +252,12 @@ void pttPressed()
         noticeError("TX still ending, try again");
         return;
     }
-    if (rxTrafficActive()) {
-        noticeError("RX active: PTT blocked");
+    // Do not talk over someone on the same talkgroup. A private call goes to
+    // another destination, so TG traffic does not block it (the TG audio is
+    // dropped while transmitting, half duplex, and resumes on release).
+    const bool privateMode = g_ui.txMode == TxCallMode::PRIVATE;
+    if (!privateMode && rxTrafficActive()) {
+        noticeError("TG busy: PTT blocked");
         return;
     }
     if (!eventSet(EV_NET_READY)) {
@@ -264,7 +268,7 @@ void pttPressed()
         noticeError("PTT unavailable: no AMBE encoder");
         return;
     }
-    const bool priv = g_ui.txMode == TxCallMode::PRIVATE;
+    const bool priv = privateMode;
     if (priv && !settings.privateId) {
         noticeError("Set private DMR ID first (I)");
         return;

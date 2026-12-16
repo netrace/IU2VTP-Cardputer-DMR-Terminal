@@ -219,7 +219,8 @@ The 12 byte Voice LC carries the group (FLCO 0x00) or private (0x03) opcode, 24 
 
 ### PTT safety
 
-- hold to talk only, allowed only when the DMR session is ready and the channel is free
+- hold to talk only, allowed only when the DMR session is ready
+- group TX is blocked while the talkgroup is busy; private TX is allowed anyway (it does not reach the TG), and incoming TG audio is dropped while transmitting
 - group TX goes to the current TG; private TX needs a valid destination ID
 - network and TG changes are blocked while transmitting
 - BUSY, FAILURE, server close or network loss abort TX; an aborted PTT stays latched until released
@@ -348,7 +349,7 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 v1.3.1
 ```
 
-v1.3.1 fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
+v1.3.1 lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
 
 v1.3.0 added the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
 
