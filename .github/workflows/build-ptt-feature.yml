@@ -14,6 +14,7 @@ on:
       - "tools/ambe_ref/**"
       - "tools/dmr_mapping_test.cpp"
       - "tools/rewind_tx_test.cpp"
+      - "tools/ui_preview/**"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
   workflow_dispatch:
@@ -46,6 +47,17 @@ jobs:
             tools/rewind_tx_test.cpp src/rewind_tx_protocol.cpp \
             -o /tmp/rewind_tx_test
           /tmp/rewind_tx_test
+
+      - name: UI preview (real UI code on host)
+        run: |
+          python -m pip install pillow
+          tools/ui_preview/run.sh "$RUNNER_TEMP/ui_preview"
+
+      - name: Upload UI preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-preview
+          path: ${{ runner.temp }}/ui_preview/ui_preview.png
 
       - name: AMBE+2 host reference round-trip
         run: cargo run --release --manifest-path tools/ambe_ref/Cargo.toml
@@ -105,16 +117,22 @@ jobs:
           IU2VTP_AMBE_RUST_LIB: ${{ github.workspace }}/rustlib/libiu2vtp_blip25_ffi.a
         run: pio run -e m5stack-stamps3
 
-      - name: Prepare v1.1.1 firmware asset
+      - name: Prepare versioned firmware asset
+        id: fw
         run: |
-          cp .pio/build/m5stack-stamps3/firmware.bin              IU2VTP_Cardputer_DMR_Terminal_v1.1.1.bin
-          sha256sum IU2VTP_Cardputer_DMR_Terminal_v1.1.1.bin             > IU2VTP_Cardputer_DMR_Terminal_v1.1.1.bin.sha256
+          VERSION=$(sed -n 's/^#define IU2VTP_APP_VERSION "\(.*\)"/\1/p' include/app_config.h)
+          test -n "$VERSION"
+          NAME="IU2VTP_Cardputer_DMR_Terminal_v${VERSION}.bin"
+          cp .pio/build/m5stack-stamps3/firmware.bin "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
-          name: cardputer-v1.1.1
+          name: cardputer-v${{ steps.fw.outputs.version }}
           path: |
-            IU2VTP_Cardputer_DMR_Terminal_v1.1.1.bin
-            IU2VTP_Cardputer_DMR_Terminal_v1.1.1.bin.sha256
+            ${{ steps.fw.outputs.name }}
+            ${{ steps.fw.outputs.name }}.sha256
           if-no-files-found: error

@@ -23,7 +23,7 @@ Three DMR-ordered 9-byte frames are concatenated into each 27-byte Rewind `0x092
 
 ## ESP32-S3 stack
 
-The Rust encoder requires more stack than the Arduino default loop task. The firmware explicitly raises the loop task stack to 32 KiB and logs the stack high-water mark during testing.
+The Rust encoder requires more stack than the Arduino default loop task. Since v1.2.0 it runs in the dedicated `tx_voice` FreeRTOS task with a 32 KiB stack (`rtos::STACK_TX_VOICE`), so the UI loop task keeps a small stack.
 
 ## Patent notice
 

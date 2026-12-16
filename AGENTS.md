@@ -64,6 +64,19 @@ Voice LC uses:
 
 Keep RX and TX subsystems isolated. Do not casually modify working audio/protocol code while fixing unrelated UI or configuration issues.
 
+The firmware is split into FreeRTOS tasks (see `src/rtos.h`):
+
+- `net` (`src/net_rewind.cpp`) owns the UDP socket, the Rewind state machine, both sequence spaces and TX pacing,
+- `rx_audio` (`src/rx_audio.cpp`) owns mbelib state and speaker streaming,
+- `tx_voice` (`src/tx_voice.cpp`) owns the microphone and the blip25 encoder (32 KiB stack),
+- the Arduino loop task runs only the UI.
+
+Tasks communicate through queues, task notifications and the `g_events` event group; do not share mutable globals between tasks. `audio_hw` enforces half duplex ownership of the speaker and microphone, which share GPIO43.
+
+Hardware access goes through `src/hal/` (ST7789 LCD, framebuffer, keyboard matrix, G0 button, I2S speaker, PDM microphone). There are no M5Stack library dependencies; do not reintroduce them. Only the original Cardputer is supported (not the ADV).
+
+The PlatformIO platform is pinned to `espressif32@7.1.3`: newer cores break mbedtls and the prebuilt Rust AMBE archive ABI.
+
 ## UI
 
 Use centralized navigation:
@@ -75,7 +88,9 @@ resetNavigation(...)
 renderCurrentScreen()
 ```
 
-Use shared screen helpers:
+Screens are rendered in full every frame into the framebuffer (`ui::gfx()`), and `ui::gfxPresent()` pushes only changed bands; do not add partial redraw bookkeeping. Show user feedback with `noticePost()` / `noticeError()`.
+
+Use shared screen helpers (namespace `ui`):
 
 ```cpp
 drawAppHeader()
@@ -114,13 +129,14 @@ Before finalizing:
 1. compile the ESP32-S3 firmware,
 2. run DMR mapping tests,
 3. run Rewind TX framing tests,
-4. verify boot/Wi-Fi/profile setup,
-5. verify RX subscription/audio,
-6. verify G0 PTT press/release,
-7. verify group TX Last Heard,
-8. verify private destination behavior,
-9. verify speaker restoration,
-10. verify network-loss/BUSY/FAILURE abort behavior.
+4. run `tools/ui_preview/run.sh` and inspect the screens,
+5. verify boot/Wi-Fi/profile setup,
+6. verify RX subscription/audio,
+7. verify G0 PTT press/release,
+8. verify group TX Last Heard,
+9. verify private destination behavior,
+10. verify speaker restoration,
+11. verify network-loss/BUSY/FAILURE abort behavior.
 
 ## Release discipline
 

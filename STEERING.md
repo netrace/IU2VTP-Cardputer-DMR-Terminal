@@ -16,3 +16,4 @@ Core constraints:
 10. Never use UDP before Wi-Fi is ready.
 11. Preserve separate routine/realtime Rewind sequence spaces.
 12. Check compile order, duplicate definitions and regression tests before finishing.
+13. Keep the FreeRTOS task split and the src/hal drivers; no M5Stack libraries.
