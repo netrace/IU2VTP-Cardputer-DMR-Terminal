@@ -73,6 +73,9 @@ jobs:
 
       - name: Install Xtensa Rust toolchain
         uses: esp-rs/xtensa-toolchain@v1.6
+        env:
+          # espup queries the GitHub API; unauthenticated calls hit the rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           default: true
           buildtargets: esp32s3
