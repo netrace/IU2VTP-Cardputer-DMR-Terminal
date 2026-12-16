@@ -20,13 +20,21 @@ for (let k = 0; k < 400; ++k) {
   out.push(...new Int16Array(ex.memory.buffer, ex.output_ptr(), n));
 }
 const ref = new Int16Array(new Uint8Array(fs.readFileSync(refPath)).buffer);
-let maxDiff = ref.length === out.length ? 0 : Infinity;
-for (let i = 0; i < ref.length && i < out.length; ++i) maxDiff = Math.max(maxDiff, Math.abs(ref[i] - out[i]));
+let maxDiff = 0, sig = 0, err = 0;
+const n = Math.min(ref.length, out.length);
+for (let i = 0; i < n; ++i) {
+  const d = ref[i] - out[i];
+  sig += ref[i] * ref[i];
+  err += d * d;
+  maxDiff = Math.max(maxDiff, Math.abs(d));
+}
+const snr = err ? 10 * Math.log10(sig / err) : Infinity;
 // libm and JavaScript transcendental functions may differ in the last bit
-// on some platforms; a real code difference is orders of magnitude larger.
-const TOLERANCE = 4;
-if (maxDiff > TOLERANCE) {
-  console.error(`WebAssembly decoder differs from the native code (max diff ${maxDiff}, ${out.length}/${ref.length} samples)`);
+// between platforms (amplified up to x7 by the AGC); a real difference in
+// the decoder code drops the SNR far below this threshold.
+const MIN_SNR_DB = 80;
+if (ref.length !== out.length || snr < MIN_SNR_DB) {
+  console.error(`WebAssembly decoder differs from the native code: SNR ${snr.toFixed(1)} dB, max diff ${maxDiff}, ${out.length}/${ref.length} samples`);
   process.exit(1);
 }
-console.log(`WebAssembly decoder matches the native code (${out.length} samples, max diff ${maxDiff})`);
+console.log(`WebAssembly decoder matches the native code: ${out.length} samples, SNR ${Number.isFinite(snr) ? snr.toFixed(1) + ' dB' : 'exact'}, max diff ${maxDiff}`);
