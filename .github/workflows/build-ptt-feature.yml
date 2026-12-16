@@ -134,8 +134,20 @@ jobs:
           NAME="IU2VTP_Cardputer_DMR_Terminal_v${VERSION}.bin"
           cp .pio/build/m5stack-stamps3/firmware.bin "$NAME"
           sha256sum "$NAME" > "$NAME.sha256"
+          # Full image for a first install at offset 0x0 (erases settings).
+          FULL="IU2VTP_Cardputer_DMR_Terminal_v${VERSION}_full_0x0.bin"
+          BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          python -m pip install -q esptool
+          python -m esptool --chip esp32s3 merge-bin -o "$FULL" \
+            --flash-mode keep --flash-freq keep --flash-size 8MB \
+            0x0 .pio/build/m5stack-stamps3/bootloader.bin \
+            0x8000 .pio/build/m5stack-stamps3/partitions.bin \
+            0xe000 "$BOOT_APP0" \
+            0x10000 "$NAME"
+          sha256sum "$FULL" > "$FULL.sha256"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
@@ -144,4 +156,6 @@ jobs:
           path: |
             ${{ steps.fw.outputs.name }}
             ${{ steps.fw.outputs.name }}.sha256
+            ${{ steps.fw.outputs.full }}
+            ${{ steps.fw.outputs.full }}.sha256
           if-no-files-found: error

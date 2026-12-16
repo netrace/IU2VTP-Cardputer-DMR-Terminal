@@ -297,6 +297,14 @@ Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its S
 esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.2.0.bin
 ```
 
+For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
+
+```bash
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.2.0_full_0x0.bin
+```
+
+Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
+
 ### Tests
 
 ```bash
