@@ -24,6 +24,7 @@ struct RxAudioStats {
     uint32_t decodeMaxUs;
     uint32_t peak;
     uint32_t clips;
+    uint32_t underruns;   // gaps heard during a call (decoder too slow / jitter)
 };
 
 RxAudioStats rxAudioStats();

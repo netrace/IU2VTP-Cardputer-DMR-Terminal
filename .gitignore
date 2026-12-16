@@ -5,7 +5,6 @@
 # Downloaded at build time by scripts/fetch_mbelib_classic.py
 lib/mbelib_classic/src/mbelib.h
 lib/mbelib_classic/src/mbelib_const.h
-lib/mbelib_classic/src/ambe3600x2450.c
 lib/mbelib_classic/src/ambe3600x2450_const.h
 lib/mbelib_classic/src/ecc.c
 lib/mbelib_classic/src/ecc_const.h

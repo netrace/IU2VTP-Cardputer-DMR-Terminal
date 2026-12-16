@@ -36,12 +36,12 @@ void logStats()
     const RxAudioStats rx = rxAudioStats();
     const NetStatus ns = netStatus();
     Serial.printf("[STATS] net=%s rx=%lu played=%lu frames=%lu drops=%lu q=%lu "
-                  "decode_avg=%luus max=%luus peak=%lu clips=%lu heap=%u min=%u loop_stack=%u\n",
+                  "decode_avg=%luus max=%luus underruns=%lu peak=%lu clips=%lu heap=%u min=%u loop_stack=%u\n",
                   netStateLabel(ns.state),
                   (unsigned long)ns.rxAudioPackets, (unsigned long)rx.played,
                   (unsigned long)rx.framesDecoded, (unsigned long)rx.drops,
                   (unsigned long)rx.queued, (unsigned long)rx.decodeAvgUs,
-                  (unsigned long)rx.decodeMaxUs, (unsigned long)rx.peak,
+                  (unsigned long)rx.decodeMaxUs, (unsigned long)rx.underruns, (unsigned long)rx.peak,
                   (unsigned long)rx.clips, (unsigned)ESP.getFreeHeap(),
                   (unsigned)ESP.getMinFreeHeap(),
                   (unsigned)uxTaskGetStackHighWaterMark(nullptr));

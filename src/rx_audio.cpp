@@ -36,6 +36,8 @@ volatile uint64_t s_decodeUsTotal = 0;
 volatile uint32_t s_decodeUsMax = 0;
 volatile uint32_t s_peak = 0;
 volatile uint32_t s_clips = 0;
+volatile uint32_t s_underruns = 0;
+uint32_t s_playheadMs = 0;   // when the audio written so far runs out
 
 int16_t s_pcm[PCM_PER_PACKET];
 
@@ -94,6 +96,7 @@ void rxAudioTask(void*)
                 continue;
             }
             primed = true;
+            s_playheadMs = 0;   // new call: the first packet is not a gap
         }
 
         AudioPacket pkt;
@@ -108,6 +111,12 @@ void rxAudioTask(void*)
         ++s_decodePackets;
         s_decodeUsTotal += dt;
         if (dt > s_decodeUsMax) s_decodeUsMax = dt;
+
+        // Underrun detection: if the speaker already ran out of audio before
+        // this packet was ready, the listener heard a gap.
+        const uint32_t now = millis();
+        if (s_playheadMs && (int32_t)(now - s_playheadMs) > 0) ++s_underruns;
+        s_playheadMs = ((int32_t)(now - s_playheadMs) > 0 ? now : s_playheadMs) + 60;
 
         if (audioHwPlay(s_pcm, PCM_PER_PACKET)) ++s_played;
     }
@@ -156,5 +165,6 @@ RxAudioStats rxAudioStats()
     s.decodeMaxUs = s_decodeUsMax;
     s.peak = s_peak;
     s.clips = s_clips;
+    s.underruns = s_underruns;
     return s;
 }

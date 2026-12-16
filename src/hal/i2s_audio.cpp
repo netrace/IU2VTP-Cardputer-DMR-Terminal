@@ -52,8 +52,8 @@ bool speakerStart()
     cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
     cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-    cfg.dma_buf_count = 6;
-    cfg.dma_buf_len = 320;              // 6 x 20 ms
+    cfg.dma_buf_count = 8;
+    cfg.dma_buf_len = 480;              // 8 x 30 ms = 240 ms of jitter headroom
     cfg.use_apll = false;
     cfg.tx_desc_auto_clear = true;      // underrun plays silence, not a loop
     if (i2s_driver_install(board::SPK_I2S, &cfg, 0, nullptr) != ESP_OK) return false;

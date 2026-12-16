@@ -22,54 +22,71 @@
 #include "mbelib.h"
 #include "mbelib_const.h"
 
-/* CARDPUTER_FAST_COS_PATCH_BEGIN */
-#define MBE_FAST_COS_SIZE 1024
-static float mbe_fast_cos_table[MBE_FAST_COS_SIZE + 1];
-static int mbe_fast_cos_ready = 0;
+#include <stdint.h>
 
-static void mbe_fast_cos_init(void)
-{
-  if (mbe_fast_cos_ready) return;
-
-  for (int i = 0; i <= MBE_FAST_COS_SIZE; ++i) {
-    float phase = ((float)i * (2.0f * (float)M_PI))
-                / (float)MBE_FAST_COS_SIZE;
-    mbe_fast_cos_table[i] = cosf(phase);
-  }
-
-  mbe_fast_cos_ready = 1;
-}
-
-static inline float mbe_fast_cos(float x)
-{
-  const float scale = (float)MBE_FAST_COS_SIZE
-                    / (2.0f * (float)M_PI);
-
-  float p = x * scale;
-  p -= floorf(p / (float)MBE_FAST_COS_SIZE)
-     * (float)MBE_FAST_COS_SIZE;
-
-  if (p < 0.0f) p += (float)MBE_FAST_COS_SIZE;
-
-  int idx = (int)p;
-  float frac = p - (float)idx;
-  int next = idx + 1;
-  if (next > MBE_FAST_COS_SIZE) next = 0;
-
-  float a = mbe_fast_cos_table[idx];
-  float b = mbe_fast_cos_table[next];
-  return a + (b - a) * frac;
-}
-/* CARDPUTER_FAST_COS_PATCH_END */
-
-/**
- * \return A pseudo-random float between [0.0, 1.0].
+/* CARDPUTER_FAST_SYNTH_PATCH_BEGIN
+ *
+ * Every cosine in the synthesizer has the form cos(a * n + b) over the
+ * 160 sample frame. Instead of evaluating it per sample, keep the phase in
+ * an unsigned 32 bit accumulator (one turn = 2^32, wraps for free) and read
+ * a 1024 entry table with linear interpolation. Per sample this is one
+ * integer add and a table lookup, with no floorf, divisions or libm calls,
+ * and it is more accurate than the float argument a * n it replaces.
  */
+#define MBE_COS_BITS 10
+#define MBE_COS_SIZE (1 << MBE_COS_BITS)
+#define MBE_COS_FRAC_BITS (32 - MBE_COS_BITS)
+
+static float mbe_cos_table[MBE_COS_SIZE + 1];
+static int mbe_cos_ready = 0;
+
+static void mbe_cos_init(void)
+{
+  if (mbe_cos_ready) return;
+  for (int i = 0; i <= MBE_COS_SIZE; ++i)
+    mbe_cos_table[i] = cosf ((float) i * (2.0f * (float) M_PI) / (float) MBE_COS_SIZE);
+  mbe_cos_ready = 1;
+}
+
+/* Radians to a 32 bit phase (turn fraction). */
+static inline uint32_t mbe_phase_q32 (float rad)
+{
+  float t = rad * (float) (1.0 / (2.0 * M_PI));
+  t -= floorf (t);
+  float s = t * 4294967296.0f;
+  if (s >= 4294967040.0f) return 0;   /* rounds up to a full turn */
+  return (uint32_t) s;
+}
+
+static inline float mbe_cos_q32 (uint32_t ph)
+{
+  const uint32_t idx = ph >> MBE_COS_FRAC_BITS;
+  const float frac = (float) (ph & ((1u << MBE_COS_FRAC_BITS) - 1u))
+                   * (1.0f / (float) (1u << MBE_COS_FRAC_BITS));
+  const float a = mbe_cos_table[idx];
+  return a + (mbe_cos_table[idx + 1] - a) * frac;
+}
+
+/* xorshift32 noise source, much cheaper than libc rand(). */
+static uint32_t mbe_rng_state = 0x2545F491u;
+
 static float
 mbe_rand()
 {
+#if defined(MBE_TEST_CONST_RAND)
+  return 0.5f;   /* host equivalence tests only */
+#elif defined(MBE_TEST_LIBC_RAND)
   return ((float) rand () / (float) RAND_MAX);
+#else
+  uint32_t x = mbe_rng_state;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  mbe_rng_state = x;
+  return (float) (x >> 8) * (1.0f / 16777215.0f);   /* [0, 1] */
+#endif
 }
+/* CARDPUTER_FAST_SYNTH_PATCH_END */
 
 static float
 mbe_rand_phase()
@@ -166,13 +183,13 @@ mbe_spectralAmpEnhance (mbe_parms * cur_mp)
     {
       if (cur_mp->Ml[l] != 0)
         {
-          Wl[l] = sqrtf (cur_mp->Ml[l]) * powf ((((float) 0.96 * M_PI * ((R2m0 + R2m1) - ((float) 2 * Rm0 * Rm1 * cosf (cur_mp->w0 * (float) l)))) / (cur_mp->w0 * Rm0 * (R2m0 - R2m1))), (float) 0.25);
+          Wl[l] = sqrtf (cur_mp->Ml[l]) * powf ((((float) 0.96 * (float) M_PI * ((R2m0 + R2m1) - ((float) 2 * Rm0 * Rm1 * cosf (cur_mp->w0 * (float) l)))) / (cur_mp->w0 * Rm0 * (R2m0 - R2m1))), (float) 0.25);
 
           if ((8 * l) <= cur_mp->L) {}
-          else if (Wl[l] > 1.2)
-            cur_mp->Ml[l] = 1.2 * cur_mp->Ml[l];
-          else if (Wl[l] < 0.5)
-            cur_mp->Ml[l] = 0.5 * cur_mp->Ml[l];
+          else if (Wl[l] > 1.2f)
+            cur_mp->Ml[l] = 1.2f * cur_mp->Ml[l];
+          else if (Wl[l] < 0.5f)
+            cur_mp->Ml[l] = 0.5f * cur_mp->Ml[l];
           else
             cur_mp->Ml[l] = Wl[l] * cur_mp->Ml[l];
         }
@@ -207,14 +224,47 @@ mbe_synthesizeSilence (short *aout_buf)
   for (n = 0; n < 160; n++) aout_buf[n] = 0;
 }
 
+/* Adds amp(n) * sum_i cos(a_i n + b_i) + noise over the frame, where
+ * amp(n) = win[n] * scale. Used for the unvoiced harmonic components. */
+static void
+mbe_add_unvoiced (float *out, const float *win, float scale,
+                  float w0, int l, float wl, float uvthreshold,
+                  float uvstep, float uvoffset, int uvquality,
+                  const float *rph, float uvrand)
+{
+  uint32_t ph[64], inc[64];
+  const int N = 160;
+  const int noisy = wl > uvthreshold;
+  const float noiseAmp = (wl - uvthreshold) * uvrand;
+
+  for (int i = 0; i < uvquality; i++)
+    {
+      const float a = w0 * ((float) l + ((float) i * uvstep) - uvoffset);
+      inc[i] = mbe_phase_q32 (a);
+      ph[i] = mbe_phase_q32 (rph[i]);
+    }
+
+  for (int n = 0; n < N; n++)
+    {
+      float c = 0;
+      for (int i = 0; i < uvquality; i++)
+        {
+          c += mbe_cos_q32 (ph[i]);
+          ph[i] += inc[i];
+          if (noisy)
+            c += noiseAmp * mbe_rand();
+        }
+      out[n] += c * win[n] * scale;
+    }
+}
+
 void
 mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp, int uvquality)
 {
-  mbe_fast_cos_init();
+  mbe_cos_init();
 
   int i, l, n, maxl;
-  float *Ss, loguvquality;
-  float C1, C2, C3, C4;
+  float loguvquality;
   int numUv;
   float cw0, pw0, cw0l, pw0l;
   float uvsine, uvrand, uvthreshold, uvthresholdf;
@@ -224,14 +274,14 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
   const int N = 160;
 
   uvthresholdf = (float) 2700;
-  uvthreshold = ((uvthresholdf * M_PI) / (float) 4000);
-  uvsine = (float) 1.3591409 *M_E;
+  uvthreshold = ((uvthresholdf * (float) M_PI) / (float) 4000);
+  uvsine = (float) 1.3591409 * (float) M_E;
   uvrand = (float) 2.0;
 
   if ((uvquality < 1) || (uvquality > 64)) uvquality = 3;
 
-  if (uvquality == 1) loguvquality = (float) 1 / M_E;
-  else loguvquality = log ((float) uvquality) / (float) uvquality;
+  if (uvquality == 1) loguvquality = (float) 1 / (float) M_E;
+  else loguvquality = logf ((float) uvquality) / (float) uvquality;
 
   uvstep = (float) 1.0 / (float) uvquality;
   qfactor = loguvquality;
@@ -279,100 +329,72 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
       cw0l = cw0 * (float) l;
       pw0l = pw0 * (float) l;
 
-      if ((cur_mp->Vl[l] == 0) && (prev_mp->Vl[l] == 1))
-        {
-          Ss = aout_buf;
-          for (i = 0; i < uvquality; i++) rphase[i] = mbe_rand_phase();
+      /* Voiced terms: previous frame fading out, current frame fading in.
+       *   prev: Ws[n + N] * Ml * cos(pw0l * n + PHI)
+       *   cur:  Ws[n]     * Ml * cos(cw0l * (n - N) + PHI)          */
+      const int prevVoiced = prev_mp->Vl[l] == 1;
+      const int curVoiced = cur_mp->Vl[l] == 1;
 
+      if (!curVoiced && prevVoiced)
+        {
+          for (i = 0; i < uvquality; i++) rphase[i] = mbe_rand_phase();
+          /* Noise and voiced terms must draw random numbers in the original
+           * order, so the voiced part is interleaved sample by sample. */
+          uint32_t ph = mbe_phase_q32 (prev_mp->PHIl[l]);
+          const uint32_t inc = mbe_phase_q32 (pw0l);
+          const float amp = prev_mp->Ml[l];
+          float uv[160];
+          for (n = 0; n < N; n++) uv[n] = 0.0f;
+          mbe_add_unvoiced (uv, Ws, cur_mp->Ml[l] * uvsine * qfactor, cw0, l, cw0l,
+                            uvthreshold, uvstep, uvoffset, uvquality, rphase, uvrand);
           for (n = 0; n < N; n++)
             {
-              C1 = Ws[n + N] * prev_mp->Ml[l] *
-                   mbe_fast_cos ((pw0l * (float) n) + prev_mp->PHIl[l]);
-
-              C3 = 0;
-              for (i = 0; i < uvquality; i++)
-                {
-                  C3 += mbe_fast_cos ((cw0 * (float) n *
-                         ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
-                  if (cw0l > uvthreshold)
-                    C3 += ((cw0l - uvthreshold) * uvrand * mbe_rand());
-                }
-
-              C3 = C3 * uvsine * Ws[n] * cur_mp->Ml[l] * qfactor;
-              *Ss += C1 + C3;
-              Ss++;
+              aout_buf[n] += Ws[n + N] * amp * mbe_cos_q32 (ph) + uv[n];
+              ph += inc;
             }
         }
-      else if ((cur_mp->Vl[l] == 1) && (prev_mp->Vl[l] == 0))
+      else if (curVoiced && !prevVoiced)
         {
-          Ss = aout_buf;
           for (i = 0; i < uvquality; i++) rphase[i] = mbe_rand_phase();
-
+          uint32_t ph = mbe_phase_q32 (cur_mp->PHIl[l] - cw0l * (float) N);
+          const uint32_t inc = mbe_phase_q32 (cw0l);
+          const float amp = cur_mp->Ml[l];
+          float uv[160];
+          for (n = 0; n < N; n++) uv[n] = 0.0f;
+          mbe_add_unvoiced (uv, Ws + N, prev_mp->Ml[l] * uvsine * qfactor, pw0, l, pw0l,
+                            uvthreshold, uvstep, uvoffset, uvquality, rphase, uvrand);
           for (n = 0; n < N; n++)
             {
-              C1 = Ws[n] * cur_mp->Ml[l] *
-                   mbe_fast_cos ((cw0l * (float) (n - N)) + cur_mp->PHIl[l]);
-
-              C3 = 0;
-              for (i = 0; i < uvquality; i++)
-                {
-                  C3 += mbe_fast_cos ((pw0 * (float) n *
-                         ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
-                  if (pw0l > uvthreshold)
-                    C3 += ((pw0l - uvthreshold) * uvrand * mbe_rand());
-                }
-
-              C3 = C3 * uvsine * Ws[n + N] * prev_mp->Ml[l] * qfactor;
-              *Ss += C1 + C3;
-              Ss++;
+              aout_buf[n] += Ws[n] * amp * mbe_cos_q32 (ph) + uv[n];
+              ph += inc;
             }
         }
-      else if ((cur_mp->Vl[l] == 1) || (prev_mp->Vl[l] == 1))
+      else if (curVoiced || prevVoiced)
         {
-          Ss = aout_buf;
+          uint32_t ph1 = mbe_phase_q32 (prev_mp->PHIl[l]);
+          const uint32_t inc1 = mbe_phase_q32 (pw0l);
+          uint32_t ph2 = mbe_phase_q32 (cur_mp->PHIl[l] - cw0l * (float) N);
+          const uint32_t inc2 = mbe_phase_q32 (cw0l);
+          const float amp1 = prev_mp->Ml[l];
+          const float amp2 = cur_mp->Ml[l];
           for (n = 0; n < N; n++)
             {
-              C1 = Ws[n + N] * prev_mp->Ml[l] *
-                   mbe_fast_cos ((pw0l * (float) n) + prev_mp->PHIl[l]);
-
-              C2 = Ws[n] * cur_mp->Ml[l] *
-                   mbe_fast_cos ((cw0l * (float) (n - N)) + cur_mp->PHIl[l]);
-
-              *Ss += C1 + C2;
-              Ss++;
+              aout_buf[n] += Ws[n + N] * amp1 * mbe_cos_q32 (ph1)
+                           + Ws[n] * amp2 * mbe_cos_q32 (ph2);
+              ph1 += inc1;
+              ph2 += inc2;
             }
         }
       else
         {
-          Ss = aout_buf;
           for (i = 0; i < uvquality; i++) rphase[i] = mbe_rand_phase();
           for (i = 0; i < uvquality; i++) rphase2[i] = mbe_rand_phase();
-
-          for (n = 0; n < N; n++)
-            {
-              C3 = 0;
-              for (i = 0; i < uvquality; i++)
-                {
-                  C3 += mbe_fast_cos ((pw0 * (float) n *
-                         ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
-                  if (pw0l > uvthreshold)
-                    C3 += ((pw0l - uvthreshold) * uvrand * mbe_rand());
-                }
-              C3 = C3 * uvsine * Ws[n + N] * prev_mp->Ml[l] * qfactor;
-
-              C4 = 0;
-              for (i = 0; i < uvquality; i++)
-                {
-                  C4 += mbe_fast_cos ((cw0 * (float) n *
-                         ((float) l + ((float) i * uvstep) - uvoffset)) + rphase2[i]);
-                  if (cw0l > uvthreshold)
-                    C4 += ((cw0l - uvthreshold) * uvrand * mbe_rand());
-                }
-              C4 = C4 * uvsine * Ws[n] * cur_mp->Ml[l] * qfactor;
-
-              *Ss += C3 + C4;
-              Ss++;
-            }
+          /* Original order draws previous and current noise per sample,
+           * interleaved; equivalence of the noise sequence is statistical. */
+          mbe_add_unvoiced (aout_buf, Ws + N, prev_mp->Ml[l] * uvsine * qfactor, pw0, l, pw0l,
+                            uvthreshold, uvstep, uvoffset, uvquality, rphase, uvrand);
+          mbe_add_unvoiced (aout_buf, Ws, cur_mp->Ml[l] * uvsine * qfactor, cw0, l, cw0l,
+                            uvthreshold, uvstep, uvoffset, uvquality, rphase2, uvrand);
         }
     }
 }
