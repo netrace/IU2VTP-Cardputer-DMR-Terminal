@@ -60,13 +60,14 @@ Orientation s_orient = LANDSCAPE;
 
 inline void dc(bool data) { gpio_set_level(board::LCD_DC, data ? 1 : 0); }
 
-void send(const void* data, size_t len)
+void send(const void* data, size_t len, bool keepCs = false)
 {
     if (!len) return;
     spi_transaction_t t = {};
     t.length = len * 8;
+    if (keepCs) t.flags |= SPI_TRANS_CS_KEEP_ACTIVE;   // bus is acquired
     if (len <= 4) {
-        t.flags = SPI_TRANS_USE_TXDATA;
+        t.flags |= SPI_TRANS_USE_TXDATA;
         memcpy(t.tx_data, data, len);
     } else {
         t.tx_buffer = data;
@@ -188,8 +189,15 @@ void lcdPushRows(const uint16_t* framebuffer, int y0, int y1)
     if (y1 <= y0) return;
     spi_device_acquire_bus(s_spi, portMAX_DELAY);
     setWindow(0, y0, LCD_W - 1, y1 - 1);
-    // Rows are contiguous in the framebuffer: one DMA transfer, zero copies.
-    send(framebuffer + y0 * LCD_W, (size_t)(y1 - y0) * LCD_W * 2);
+    // Rows are contiguous in the framebuffer, so they stream straight from
+    // it by DMA. One SPI DMA transaction is limited to 32 KB on the ESP32-S3,
+    // so send at most 64 rows (30 KB) per transaction, keeping CS asserted
+    // between chunks so the panel sees one continuous RAMWR.
+    constexpr int MAX_ROWS = 64;
+    for (int y = y0; y < y1; y += MAX_ROWS) {
+        const int rows = (y1 - y) < MAX_ROWS ? (y1 - y) : MAX_ROWS;
+        send(framebuffer + y * LCD_W, (size_t)rows * LCD_W * 2, y + rows < y1);
+    }
     spi_device_release_bus(s_spi);
 }
 

@@ -742,6 +742,12 @@ void post(const NetCmd& cmd)
 
 void serviceTimers(uint32_t now)
 {
+    static uint32_t lastPublishMs = 0;
+    if (now - lastPublishMs >= 1000) {   // keep counters fresh for UI and logs
+        lastPublishMs = now;
+        publish();
+    }
+
     switch (s_state) {
         case NetState::OFFLINE:
             if (s_retryAtMs && (int32_t)(now - s_retryAtMs) >= 0) startConnection();

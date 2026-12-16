@@ -162,10 +162,11 @@ void wifiMgrService(uint32_t nowMs, bool allowAutoReconnect)
     }
 
     // Gentle background reconnect, never while the user is choosing a network.
-    if (!up && allowAutoReconnect && s_everConnected && wifiConfigured() &&
+    if (!up && allowAutoReconnect && wifiConfigured() &&
         nowMs - s_lastReconnectMs >= WIFI_RECONNECT_INTERVAL_MS) {
         s_lastReconnectMs = nowMs;
-        Serial.println("[WIFI] link lost, reconnecting");
-        WiFi.reconnect();
+        Serial.println(s_everConnected ? "[WIFI] link lost, reconnecting"
+                                       : "[WIFI] retrying saved network");
+        WiFi.begin(settings.wifi.ssid, settings.wifi.password);
     }
 }

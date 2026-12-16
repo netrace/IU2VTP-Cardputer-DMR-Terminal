@@ -669,11 +669,10 @@ void serviceWifiConnect()
     if (g_ui.bootConnect && phase != WifiConnectPhase::CONNECTING) {
         // Background attempt started at boot from the RX screen.
         g_ui.bootConnect = false;
-        if (phase == WifiConnectPhase::FAILED && g_ui.mode == UiMode::MAIN) {
-            noticeError("Wi-Fi failed: check settings", 4000);
-            g_ui.setupFlow = true;
-            resetNavigation(UiMode::WIFI_HOME);
-        }
+        // Stay on the RX screen: the Wi-Fi manager keeps retrying the saved
+        // network in background. Settings > Wi-Fi is one key away.
+        if (phase == WifiConnectPhase::FAILED)
+            noticeError("Wi-Fi not reachable, retrying...", 4000);
     }
 
     if (g_ui.mode != UiMode::WIFI_CONNECT) return;
