@@ -388,7 +388,10 @@ void directoryRow(int i, ListRow& r)
     const bool fav = favoriteFind(tg) >= 0;
     snprintf(r.left, sizeof(r.left), "%c %-7lu %s", fav ? '*' : ' ', (unsigned long)tg,
              tgDirectoryNameAt(entry));
-    if (tg == settings.activeTG) {
+    if (tgDirectoryIsPrivateAt(entry)) {
+        snprintf(r.right, sizeof(r.right), "PRIV");
+        r.color = C_WARN;
+    } else if (tg == settings.activeTG) {
         snprintf(r.right, sizeof(r.right), "NOW");
         r.color = C_OK;
     }

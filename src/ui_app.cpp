@@ -128,8 +128,15 @@ bool txBlocksChanges(const char* what)
     return true;
 }
 
+void usePrivateService(uint32_t id);
+
 bool tuneTalkgroup(uint32_t tg)
 {
+    if (tgDirectoryIsPrivate(tg)) {
+        // Not a group: e.g. Parrot 9990 is reached with a private call.
+        usePrivateService(tg);
+        return true;
+    }
     if (txBlocksChanges("TG")) return false;
     if (!dmrIdValid(tg)) {
         noticeError("Invalid talkgroup");
@@ -141,6 +148,19 @@ bool tuneTalkgroup(uint32_t tg)
     settingsSave();   // persists "currenttg", even outside favorites
     netSwitchTalkgroup(tg);
     return true;
+}
+
+// Sets a private call service (Parrot) as TX destination. The talkgroup
+// being listened to does not change.
+void usePrivateService(uint32_t id)
+{
+    if (txBlocksChanges("private ID")) return;
+    settings.privateId = id;
+    settingsSave();
+    g_ui.txMode = TxCallMode::PRIVATE;
+    char msg[48];
+    snprintf(msg, sizeof(msg), "PRIVATE %lu %.16s: hold PTT", (unsigned long)id, tgDirectoryName(id));
+    noticePost(msg, 4000);
 }
 
 void stepFavorite(int delta)
@@ -718,7 +738,9 @@ void handleDirectory(const Keys& k)
 
     if (k.tab) {
         char msg[48];
-        if (favoriteFind(tg) >= 0) {
+        if (tgDirectoryIsPrivateAt(entry)) {
+            noticeError("Private call service: press ENTER");
+        } else if (favoriteFind(tg) >= 0) {
             snprintf(msg, sizeof(msg), "TG %lu is already a favorite", (unsigned long)tg);
             noticePost(msg);
         } else if (favoriteAdd(tg)) {

@@ -21,17 +21,34 @@ const char* tgDirectoryNameAt(uint16_t index)
     return index < TG_DIRECTORY_COUNT ? TG_DIRECTORY[index].name : "";
 }
 
-const char* tgDirectoryName(uint32_t tg)
+bool tgDirectoryIsPrivateAt(uint16_t index)
+{
+    return index < TG_DIRECTORY_COUNT && TG_DIRECTORY[index].privateCall;
+}
+
+static const TgDirectoryEntry* findEntry(uint32_t tg)
 {
     int lo = 0, hi = TG_DIRECTORY_COUNT - 1;
     while (lo <= hi) {
         const int mid = (lo + hi) / 2;
         const uint32_t id = TG_DIRECTORY[mid].id;
-        if (id == tg) return TG_DIRECTORY[mid].name;
+        if (id == tg) return &TG_DIRECTORY[mid];
         if (id < tg) lo = mid + 1;
         else hi = mid - 1;
     }
-    return "";
+    return nullptr;
+}
+
+const char* tgDirectoryName(uint32_t tg)
+{
+    const TgDirectoryEntry* e = findEntry(tg);
+    return e ? e->name : "";
+}
+
+bool tgDirectoryIsPrivate(uint32_t tg)
+{
+    const TgDirectoryEntry* e = findEntry(tg);
+    return e && e->privateCall;
 }
 
 const char* tgDisplayName(uint32_t tg)

@@ -28,7 +28,7 @@ It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThi
 
 **Interface**
 - One key network and talkgroup pickers, named favorite talkgroups
-- Built in directory of 1852 known talkgroups (BrandMeister / HamThings numbering) with live search by name or number
+- Built in directory of 1853 known talkgroups (BrandMeister / HamThings numbering) with live search by name or number
 - Live caller identity (callsign, name, city, country) from RadioID.net, cached on device
 - Last heard list of the 20 most recent stations
 - Volume with on screen popup, brightness, display rotation, settings menu
@@ -86,6 +86,8 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The
 | **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
 | **Settings** (`M`) | Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
+
+**Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot (private call)**. The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
 
 Talkgroup names come from the built in directory, so the home screen shows a name for any known TG, not only for favorites; a favorite's own label always wins. New installs start with 222 Italia, 91 World-wide, 92 Europe and 22221 Lombardia as favorites. The directory is generated from the BrandMeister API by `tools/gen_tg_directory.py` and compiled into flash (works offline); run the script again to refresh it.
 
@@ -346,7 +348,7 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 v1.3.0
 ```
 
-v1.3.0 adds the built in talkgroup directory: 1852 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
+v1.3.0 adds the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
 
 v1.2.0 rebuilt the firmware from scratch:
 

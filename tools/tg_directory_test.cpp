@@ -34,6 +34,13 @@ int main()
     CHECK(strcmp(tgDirectoryName(91), "World-wide") == 0, "91 -> %s", tgDirectoryName(91));
     CHECK(tgDirectoryName(12345678)[0] == 0, "unknown TG should be empty");
 
+    // Parrot echo test: 9990 is a private call, 310997 the US group parrot.
+    CHECK(tgDirectoryIsPrivate(9990), "9990 must be a private call service");
+    CHECK(strstr(tgDirectoryName(9990), "Parrot") != nullptr, "9990 -> %s", tgDirectoryName(9990));
+    CHECK(!tgDirectoryIsPrivate(222), "222 is a group");
+    CHECK(!tgDirectoryIsPrivate(310997), "310997 is a group parrot");
+    CHECK(first("parrot") == 9990, "parrot -> %lu", (unsigned long)first("parrot"));
+
     CHECK(first("lomb") == 22221, "lomb -> %lu", (unsigned long)first("lomb"));
     CHECK(first("LOMB") == 22221, "search must ignore case");
     CHECK(first("ital") == 222, "ital -> %lu", (unsigned long)first("ital"));

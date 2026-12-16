@@ -12,8 +12,13 @@ uint16_t tgDirectoryCount();
 uint32_t tgDirectoryId(uint16_t index);
 const char* tgDirectoryNameAt(uint16_t index);
 
+bool tgDirectoryIsPrivateAt(uint16_t index);
+
 // Name of a talkgroup from the directory, "" when unknown.
 const char* tgDirectoryName(uint32_t tg);
+
+// True for services reached with a private call (e.g. Parrot 9990).
+bool tgDirectoryIsPrivate(uint32_t tg);
 
 // Name to show for a talkgroup: the favorite's own label when set,
 // otherwise the directory name, otherwise "".

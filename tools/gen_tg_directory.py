@@ -23,6 +23,14 @@ API = "https://api.brandmeister.network/v2/talkgroup"
 OUT = Path(__file__).resolve().parent.parent / "src" / "tg_directory_data.h"
 MAX_NAME = 28   # characters kept per name (the UI truncates further as needed)
 
+# Services the talkgroup API does not list or names ambiguously.
+# (id, name, private): private entries are called with a private call, not
+# subscribed as a group (e.g. the BrandMeister Parrot echo test on 9990).
+OVERRIDES = [
+    (9990, "Parrot (private call)", True),
+    (310997, "Parrot US (group)", False),
+]
+
 GREEK = dict(zip("ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψω",
                  ["A", "V", "G", "D", "E", "Z", "I", "Th", "I", "K", "L", "M", "N", "X", "O", "P",
                   "R", "S", "T", "Y", "F", "Ch", "Ps", "O",
@@ -84,7 +92,10 @@ def main() -> int:
             continue
         clean = to_ascii(str(name))
         if clean:
-            entries.append((tg, clean))
+            entries.append((tg, clean, False))
+    overrides = {tg: (name, priv) for tg, name, priv in OVERRIDES}
+    entries = [e for e in entries if e[0] not in overrides]
+    entries += [(tg, name, priv) for tg, (name, priv) in overrides.items()]
     entries.sort()
 
     lines = [
@@ -97,11 +108,13 @@ def main() -> int:
         "struct TgDirectoryEntry {",
         "    uint32_t id;",
         "    const char* name;",
+        "    bool privateCall;   // reached with a private call (e.g. Parrot 9990)",
         "};",
         "",
         "static const TgDirectoryEntry TG_DIRECTORY[] = {",
     ]
-    lines += ["    {%d, %s}," % (tg, c_string(name)) for tg, name in entries]
+    lines += ["    {%d, %s, %s}," % (tg, c_string(name), "true" if priv else "false")
+              for tg, name, priv in entries]
     lines += ["};", "",
               "static constexpr uint16_t TG_DIRECTORY_COUNT = sizeof(TG_DIRECTORY) / sizeof(TG_DIRECTORY[0]);",
               ""]
