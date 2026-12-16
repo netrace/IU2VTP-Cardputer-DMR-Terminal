@@ -6,15 +6,16 @@
 #include <Arduino.h>
 
 enum class UiMode : uint8_t {
-    MAIN,
-    CONFIG_HOME,
-    CONFIG_PROFILES,
-    CONFIG_PROFILE_EDIT,
-    CONFIG_TGS,
+    MAIN,           // RX / PTT home screen
+    MENU,           // settings menu
+    NETWORKS,       // DMR server list (pick / add / edit / delete)
+    NETWORK_EDIT,   // one server's fields
+    TALKGROUPS,     // direct entry + favorites
+    LAST_HEARD,     // recent stations with RadioID name / location
     WIFI_HOME,
     WIFI_SCAN,
     WIFI_CONNECT,
-    AUDIO_VOLUME,
+    SLIDER,         // volume or brightness
     SYSTEM_INFO,
     TEXT_INPUT,
 };
@@ -26,10 +27,14 @@ enum class InputTarget : uint8_t {
     TG_DIRECT,
     PRIVATE_ID,
     FAVORITE_ADD,
+    FAVORITE_ADD_NAME,
     FAVORITE_EDIT,
+    FAVORITE_RENAME,
     PROFILE_FIELD,
     WIFI_PASSWORD,
 };
+
+enum class SliderTarget : uint8_t { VOLUME, BRIGHTNESS };
 
 enum ProfileField : uint8_t {
     PF_NAME,
@@ -41,15 +46,17 @@ enum ProfileField : uint8_t {
     PF_COUNT,
 };
 
-enum ConfigItem : uint8_t {
-    CI_RETURN,
-    CI_SERVERS,
-    CI_TALKGROUPS,
-    CI_WIFI,
-    CI_VOLUME,
-    CI_INFO,
-    CI_FLIP,
-    CI_COUNT,
+enum MenuItem : uint8_t {
+    MI_NETWORKS,
+    MI_TALKGROUPS,
+    MI_LAST_HEARD,
+    MI_VOLUME,
+    MI_PRIVATE_ID,
+    MI_WIFI,
+    MI_BRIGHTNESS,
+    MI_ROTATE,
+    MI_INFO,
+    MI_COUNT,
 };
 
 struct TextInput {
@@ -71,18 +78,22 @@ struct UiState {
     uint8_t navDepth = 0;
 
     // One cursor per screen, so screens never fight over an index.
-    uint8_t configIndex = 0;
-    uint8_t profileIndex = 0;
+    uint8_t menuIndex = 0;
+    uint8_t networkIndex = 0;
     uint8_t editProfile = 0;
     uint8_t editField = 0;
-    uint8_t tgIndex = 0;
+    uint8_t tgIndex = 0;         // 0 = "enter number" row, then favorites
+    uint8_t heardIndex = 0;
     uint8_t wifiIndex = 0;
+    SliderTarget slider = SliderTarget::VOLUME;
 
-    bool setupFlow = false;      // guided first run: Wi-Fi -> server -> TG -> RX
+    bool setupFlow = false;      // guided first run: Wi-Fi -> network -> TG -> RX
     bool bootConnect = false;    // initial background Wi-Fi attempt in progress
 
     TxCallMode txMode = TxCallMode::GROUP;
     bool pttWasDown = false;
+
+    uint32_t volumeOverlayUntilMs = 0;   // quick volume popup on the home screen
 
     TextInput input;
 };

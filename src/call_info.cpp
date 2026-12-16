@@ -62,15 +62,74 @@ void appendPart(char* dst, size_t dstLen, const char* sep, const char* part)
     snprintf(dst + used, dstLen - used, "%s%s", used ? sep : "", part);
 }
 
+// ------------------------------------------------------------
+// Lookup cache and last heard list (both guarded by s_mutex)
+// ------------------------------------------------------------
+
+struct CacheEntry {
+    uint32_t id;
+    char callsign[12];
+    char name[24];
+    char location[40];
+};
+constexpr size_t CACHE_SIZE = 32;
+CacheEntry s_cache[CACHE_SIZE];
+size_t s_cacheNext = 0;
+
+HeardEntry s_heard[LAST_HEARD_MAX];
+size_t s_heardCount = 0;
+
+const CacheEntry* cacheFind(uint32_t id)
+{
+    for (const CacheEntry& e : s_cache)
+        if (e.id == id) return &e;
+    return nullptr;
+}
+
+// Writes lookup data into the live call and the last heard entries.
+void applyIdentity(uint32_t id, const char* call, const char* name, const char* loc)
+{
+    if (s_call.source == id) {
+        if (call[0]) snprintf(s_call.callsign, sizeof(s_call.callsign), "%s", call);
+        snprintf(s_call.name, sizeof(s_call.name), "%s", name);
+        snprintf(s_call.location, sizeof(s_call.location), "%s", loc);
+    }
+    for (size_t i = 0; i < s_heardCount; ++i) {
+        HeardEntry& h = s_heard[i];
+        if (h.id != id) continue;
+        if (call[0]) snprintf(h.callsign, sizeof(h.callsign), "%s", call);
+        snprintf(h.name, sizeof(h.name), "%s", name);
+        snprintf(h.location, sizeof(h.location), "%s", loc);
+    }
+}
+
 void storeLookupResult(uint32_t id, const char* call, const char* name, const char* loc)
 {
     CallInfoLock lock(pdMS_TO_TICKS(100));
     if (!lock.locked()) return;
-    CallInfo& ci = lock.info();
-    if (ci.source != id) return;   // the call moved on meanwhile
-    snprintf(ci.callsign, sizeof(ci.callsign), "%s", call);
-    snprintf(ci.name, sizeof(ci.name), "%s", name);
-    snprintf(ci.location, sizeof(ci.location), "%s", loc);
+    CacheEntry& c = s_cache[s_cacheNext];
+    s_cacheNext = (s_cacheNext + 1) % CACHE_SIZE;
+    c.id = id;
+    snprintf(c.callsign, sizeof(c.callsign), "%s", call);
+    snprintf(c.name, sizeof(c.name), "%s", name);
+    snprintf(c.location, sizeof(c.location), "%s", loc);
+    applyIdentity(id, call, name, loc);
+}
+
+// "SANTA CRISTINA D ASPROMONTE" -> "Santa Cristina D Aspromonte".
+void titleCase(char* s)
+{
+    bool start = true;
+    for (; *s; ++s) {
+        const char c = *s;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+            if (start) { if (c >= 'a') *s = c - 32; }
+            else if (c <= 'Z') *s = c + 32;
+            start = false;
+        } else {
+            start = (c == ' ' || c == '-' || c == '\'' || c == '/' || c == '.');
+        }
+    }
 }
 
 void lookupTask(void*)
@@ -99,29 +158,36 @@ void lookupTask(void*)
             if (http.begin(secure, url)) {
                 http.setConnectTimeout(2500);
                 http.setTimeout(3000);
-                if (http.GET() == HTTP_CODE_OK) {
+                const int code = http.GET();
+                if (code == HTTP_CODE_OK) {
                     const String body = http.getString();
                     const char* js = body.c_str();
 
-                    char first[24], last[24], city[24], state[24], country[24];
+                    char first[24], last[24], city[32], state[32], country[24];
                     jsonStringField(js, "callsign", call, sizeof(call));
                     jsonStringField(js, "fname", first, sizeof(first));
                     jsonStringField(js, "surname", last, sizeof(last));
                     jsonStringField(js, "city", city, sizeof(city));
                     jsonStringField(js, "state", state, sizeof(state));
                     jsonStringField(js, "country", country, sizeof(country));
+                    titleCase(first);
+                    titleCase(last);
+                    titleCase(city);
 
                     appendPart(name, sizeof(name), " ", first);
                     appendPart(name, sizeof(name), " ", last);
-                    appendPart(loc, sizeof(loc), ", ", city);
-                    appendPart(loc, sizeof(loc), ", ", state);
-                    appendPart(loc, sizeof(loc), " - ", country);
+                    // City and country fit one line; the region only as fallback.
+                    appendPart(loc, sizeof(loc), ", ", city[0] ? city : state);
+                    appendPart(loc, sizeof(loc), ", ", country);
+                    Serial.printf("[LOOKUP] %lu -> %s | %s | %s\n",
+                                  (unsigned long)id, call, name, loc);
+                } else {
+                    Serial.printf("[LOOKUP] %lu failed\n", (unsigned long)id);
                 }
                 http.end();
             }
         }
 
-        if (!call[0]) snprintf(call, sizeof(call), "DMR %lu", (unsigned long)id);
         storeLookupResult(id, call, name, loc);
     }
 }
@@ -178,11 +244,16 @@ void callInfoExpire(uint32_t nowMs)
     const uint32_t last = s_lastVoicePacketMs;
     if (!last || nowMs - last <= VOICE_HANG_MS) return;
 
-    CallInfoLock lock(0);
-    if (lock.locked() && lock.info().active) {
-        lock.info().active = false;
-        lock.info().endMs = nowMs;
+    uint32_t ended = 0;
+    {
+        CallInfoLock lock(0);
+        if (lock.locked() && lock.info().active) {
+            lock.info().active = false;
+            lock.info().endMs = nowMs;
+            ended = lock.info().source ? lock.info().source : 1;
+        }
     }
+    if (ended) lastHeardEnd(0, nowMs);   // terminator was lost: close it here
 }
 
 bool rxTrafficActive()
@@ -200,9 +271,80 @@ bool rxTrafficActive()
 
 void callsignLookupRequest(uint32_t dmrId)
 {
+    if (!dmrId) return;
+    {
+        CallInfoLock lock(pdMS_TO_TICKS(20));
+        if (lock.locked()) {
+            if (const CacheEntry* c = cacheFind(dmrId)) {
+                applyIdentity(dmrId, c->callsign, c->name, c->location);
+                return;
+            }
+        }
+    }
     static uint32_t lastId = 0;
-    if (!dmrId || dmrId == lastId) return;
+    if (dmrId == lastId) return;   // already in flight
     lastId = dmrId;
     s_lookupRequestedId = dmrId;
     if (s_lookupTask) xTaskNotifyGive(s_lookupTask);
+}
+
+void lastHeardStart(uint32_t id, uint32_t talkgroup, bool privateCall, const char* callsign)
+{
+    if (!id) return;
+    CallInfoLock lock(pdMS_TO_TICKS(20));
+    if (!lock.locked()) return;
+
+    // Move (or insert) the station to the front.
+    size_t pos = s_heardCount;
+    for (size_t i = 0; i < s_heardCount; ++i)
+        if (s_heard[i].id == id) { pos = i; break; }
+    HeardEntry e = {};
+    if (pos < s_heardCount) {
+        e = s_heard[pos];
+    } else {
+        pos = s_heardCount < LAST_HEARD_MAX ? s_heardCount++ : LAST_HEARD_MAX - 1;
+        if (const CacheEntry* c = cacheFind(id)) {
+            snprintf(e.callsign, sizeof(e.callsign), "%s", c->callsign);
+            snprintf(e.name, sizeof(e.name), "%s", c->name);
+            snprintf(e.location, sizeof(e.location), "%s", c->location);
+        }
+    }
+    for (size_t i = pos; i > 0; --i) s_heard[i] = s_heard[i - 1];
+
+    e.id = id;
+    e.talkgroup = talkgroup;
+    e.privateCall = privateCall;
+    const uint32_t now = millis();
+    if (!e.active) {
+        e.startMs = now;
+        e.durationMs = 0;
+    }
+    e.active = true;
+    e.lastMs = now;
+    if (callsign && callsign[0] && !e.callsign[0])
+        snprintf(e.callsign, sizeof(e.callsign), "%s", callsign);
+    s_heard[0] = e;
+}
+
+void lastHeardEnd(uint32_t id, uint32_t nowMs)
+{
+    CallInfoLock lock(pdMS_TO_TICKS(20));
+    if (!lock.locked()) return;
+    for (size_t i = 0; i < s_heardCount; ++i) {
+        HeardEntry& h = s_heard[i];
+        if (h.active && (h.id == id || !id)) {
+            h.durationMs = nowMs - h.startMs;
+            h.lastMs = nowMs;
+            h.active = false;
+        }
+    }
+}
+
+size_t lastHeardSnapshot(HeardEntry* out, size_t max)
+{
+    CallInfoLock lock(pdMS_TO_TICKS(10));
+    if (!lock.locked()) return 0;
+    const size_t n = s_heardCount < max ? s_heardCount : max;
+    for (size_t i = 0; i < n; ++i) out[i] = s_heard[i];
+    return n;
 }

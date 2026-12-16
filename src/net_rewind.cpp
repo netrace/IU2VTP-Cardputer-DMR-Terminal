@@ -499,6 +499,7 @@ void onCallHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
             ci.lastSeq = seq;
         }
     }
+    lastHeardStart(src, dst, priv, nullptr);
     callsignLookupRequest(src);
     Serial.printf("[CALL/FLC] %s %lu <- %lu\n", priv ? "PRIVATE" : "GROUP",
                   (unsigned long)dst, (unsigned long)src);
@@ -535,7 +536,9 @@ void onSuperHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
             if (dstCall[0]) snprintf(ci.targetCall, sizeof(ci.targetCall), "%s", dstCall);
         }
     }
-    if (src && !srcCall[0]) callsignLookupRequest(src);
+    // Always look up: the super header has the callsign but no name/location.
+    lastHeardStart(src, dst, sessionType == SESSION_PRIVATE_VOICE, srcCall);
+    callsignLookupRequest(src);
     Serial.printf("[CALL/SUPER] type=%lu %lu(%s) -> %lu(%s)\n",
                   (unsigned long)sessionType, (unsigned long)src, srcCall,
                   (unsigned long)dst, dstCall);
@@ -583,6 +586,7 @@ void onTerminator(const uint8_t* p, uint32_t seq)
             ci.lastSeq = seq;
         }
     }
+    lastHeardEnd(src, millis());
     if (src) callsignLookupRequest(src);
     Serial.printf("[CALL] END %lu <- %lu\n", (unsigned long)dst, (unsigned long)src);
 }

@@ -49,3 +49,24 @@ void callInfoExpire(uint32_t nowMs);     // ends a call whose terminator was los
 bool rxTrafficActive();
 
 void callsignLookupRequest(uint32_t dmrId);
+
+// Last heard stations, newest first. Updated by the net task on call start
+// and end, enriched by the RadioID lookup.
+struct HeardEntry {
+    uint32_t id;
+    uint32_t talkgroup;
+    uint32_t startMs;       // millis() at the start of the last transmission
+    uint32_t lastMs;        // millis() of the last activity
+    uint32_t durationMs;    // length of the last transmission
+    bool privateCall;
+    bool active;
+    char callsign[12];
+    char name[24];
+    char location[40];
+};
+
+constexpr size_t LAST_HEARD_MAX = 20;
+
+void lastHeardStart(uint32_t id, uint32_t talkgroup, bool privateCall, const char* callsign);
+void lastHeardEnd(uint32_t id, uint32_t nowMs);
+size_t lastHeardSnapshot(HeardEntry* out, size_t max);

@@ -95,20 +95,29 @@ These are editable templates, not mandatory services.
 ## Main controls
 
 ```text
+N               Choose the DMR network
+T / ENTER       Choose the talkgroup (favorites, or type a number)
+F               Add / remove the current TG from favorites
+H               Last heard: callsign, name and location of recent stations
+- / =           Volume down / up (5% steps, on screen popup)
 UP / DOWN       Previous / next favorite TG
-LEFT / RIGHT    Previous / next ready DMR server
-ENTER           Direct TG entry
+LEFT / RIGHT    Previous / next ready network
+M               Settings menu
 G0 / BtnA       Hold-to-talk PTT
 P               Keyboard fallback PTT
 C               Toggle GROUP / PRIVATE TX
 I               Enter private destination DMR ID
-M               Settings
 ESC (`)         Back / cancel
 ```
 
 Arrow keys are `;` `.` `,` `/` and work with or without Fn on every navigation screen.
 
-In the server and talkgroup lists: ENTER selects (or tunes), `E` edits, `A` adds, `D` deletes. Settings also offer Volume, System info and **Rotate display** (use it if the screen appears upside down).
+- **Talkgroups**: the first row lets you type any TG number; then your favorites, each with an optional name shown on the home screen. ENTER tunes, `A` adds, `R` renames, `E` edits the number, `D` deletes.
+- **Networks**: ENTER connects (or opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes.
+- **Last heard**: the last 20 stations with RadioID.net name and location, time and TG. ENTER on a station sets it as private call destination (you still need PTT to transmit).
+- **Settings** (`M`): Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list.
+
+Caller identity comes from database.radioid.net and is cached in RAM (32 stations), so frequent stations are not looked up again.
 
 ![UI preview](docs/ui_preview.png)
 

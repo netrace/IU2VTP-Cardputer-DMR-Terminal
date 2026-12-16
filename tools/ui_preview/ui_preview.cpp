@@ -58,6 +58,17 @@ bool wifiScanRunning() { return false; }
 uint8_t wifiScanCount() { return g_scan.size(); }
 const WifiScanEntry& wifiScanEntry(uint8_t i) { return g_scan[i]; }
 uint32_t wifiConnectElapsedMs() { return 6200; }
+std::vector<HeardEntry> g_heard;
+size_t lastHeardSnapshot(HeardEntry* out, size_t max) {
+  size_t n = g_heard.size() < max ? g_heard.size() : max;
+  for (size_t i = 0; i < n; ++i) out[i] = g_heard[i];
+  return n;
+}
+static HeardEntry heard(uint32_t id, const char* call, const char* name, const char* loc, uint32_t agoS, bool active) {
+  HeardEntry h = {}; h.id = id; h.talkgroup = 222; h.active = active; h.lastMs = g_fakeMillis - agoS * 1000;
+  snprintf(h.callsign, sizeof h.callsign, "%s", call); snprintf(h.name, sizeof h.name, "%s", name);
+  snprintf(h.location, sizeof h.location, "%s", loc); return h;
+}
 
 void renderCurrentScreen();
 
@@ -85,54 +96,51 @@ int main() {
   snprintf(settings.wifi.ssid, 33, "CasaIU2VTP");
   DmrProfile& p = settings.profiles[1];
   p.radioId = 2229999; snprintf(p.password, 48, "x");
-  settings.activeProfileIndex = 1; settings.activeTG = 222998;
-  settings.favoriteTGs[1] = 2222; settings.favoriteTGs[2] = 91; settings.favoriteTGs[3] = 222998; settings.favoriteTGCount = 4;
+  settings.activeProfileIndex = 1; settings.activeTG = 222;
+  favoriteAdd(2222, "Lombardia"); favoriteAdd(91, "Worldwide"); favoriteAdd(222998, "");
+  g_ns.state = NetState::SUBSCRIBED; g_ns.talkgroup = 222; g_ns.serverIp = 0x0A0A0A0A;
+  g_heard.push_back(heard(2222676, "IZ8YGG", "Giuseppe", "Santa Cristina D Aspromonte, Italy", 40, false));
+  g_heard.push_back(heard(2231388, "IU3QEZ", "Marco Bianchi", "Verona, Italy", 260, false));
+  g_heard.push_back(heard(2228575, "IK8ABC", "Antonio Esposito", "Napoli, Italy", 900, false));
+  g_heard.push_back(heard(2220123, "", "", "", 4000, false));
 
-  g_ns.state = NetState::SUBSCRIBED; g_ns.talkgroup = 222998; g_ns.serverIp = 0x0A0A0A0A;
-  shot("01_main_idle", UiMode::MAIN);
-  g_fakeMillis += 50; shot("01b_main_idle_again", UiMode::MAIN);
+  shot("01_home_idle_last_heard", UiMode::MAIN);
 
-  g_ci.active = true; g_ci.metadataValid = true; g_ci.source = 2220123; g_ci.destination = 222998; g_ci.startMs = g_fakeMillis - 23000;
-  snprintf(g_ci.callsign, 20, "IU2ABC"); snprintf(g_ci.name, 32, "Mario Rossi"); snprintf(g_ci.location, 48, "Milano, Lombardia - Italy");
-  shot("02_main_rx", UiMode::MAIN);
-  g_fakeMillis += 1000; shot("02b_main_rx_1s_later", UiMode::MAIN);
+  g_ci.active = true; g_ci.metadataValid = true; g_ci.source = 2222676; g_ci.destination = 222; g_ci.startMs = g_fakeMillis - 23000;
+  snprintf(g_ci.callsign, 20, "IZ8YGG"); snprintf(g_ci.name, 32, "Giuseppe"); snprintf(g_ci.location, 48, "Santa Cristina D Aspromonte, Italy");
+  g_heard[0].active = true;
+  shot("02_home_rx_lookup", UiMode::MAIN);
 
-  g_ci.active = false;
-  g_tx.active = true; g_tx.startedMs = g_fakeMillis - 7000; g_tx.micPeak = 14000; g_tx.packets = 116;
-  g_ui.txMode = TxCallMode::PRIVATE; settings.privateId = 2220456;
-  shot("03_main_tx_private", UiMode::MAIN);
+  g_ui.volumeOverlayUntilMs = g_fakeMillis + 1000; settings.speakerVolume = 166;
+  shot("03_home_volume_popup", UiMode::MAIN);
+  g_ui.volumeOverlayUntilMs = 0;
+
+  g_ci = CallInfo(); g_heard[0].active = false;
+  g_tx.active = true; g_tx.startedMs = g_fakeMillis - 7000; g_tx.micPeak = 14000;
+  g_ui.txMode = TxCallMode::PRIVATE; settings.privateId = 2222676;
+  shot("04_home_tx_private", UiMode::MAIN);
   g_tx.active = false; g_ui.txMode = TxCallMode::GROUP;
 
-  noticeError("PTT unavailable: DMR not ready");
-  shot("04_main_notice", UiMode::MAIN);
+  settings.activeTG = 2222;
+  noticePost("TG 2222 added to favorites");
+  shot("05_home_fav_notice", UiMode::MAIN);
   g_fakeMillis += 5000;
 
-  g_ns.state = NetState::WAIT_CHALLENGE; snprintf(g_ns.error, 28, "Login rejected"); g_ci = CallInfo();
-  shot("05_main_login_error", UiMode::MAIN);
-  g_ns.error[0] = 0; g_wifi = false; g_ns.state = NetState::OFFLINE;
-  shot("06_main_no_wifi", UiMode::MAIN);
-  g_wifi = true; g_ns.state = NetState::SUBSCRIBED;
-
-  g_ui.configIndex = 2; shot("07_settings", UiMode::CONFIG_HOME);
-  g_ui.configIndex = 6; shot("07b_settings_scrolled", UiMode::CONFIG_HOME);
-  settings.profileCount = 6;
-  for (int i = 2; i < 6; ++i) snprintf(settings.profiles[i].name, 18, "Profile %d", i + 1);
-  g_ui.profileIndex = 5; shot("08_servers_6", UiMode::CONFIG_PROFILES);
-  g_ui.editProfile = 1; g_ui.editField = 3; shot("09_profile_editor", UiMode::CONFIG_PROFILE_EDIT);
-  g_ui.tgIndex = 1; shot("10_talkgroups", UiMode::CONFIG_TGS);
-  shot("11_wifi_home", UiMode::WIFI_HOME);
-  const char* ss[] = {"CasaIU2VTP", "TIM-12345678", "Vodafone-WiFi", "FASTWEB-ABCDEF", "Guest", "HotspotIU2VTP", "Very long network name exceeding"};
-  for (int i = 0; i < 7; ++i) { WifiScanEntry e = {}; snprintf(e.ssid, 33, "%s", ss[i]); e.rssi = -45 - i * 6; e.open = i == 4; g_scan.push_back(e); }
-  g_ui.wifiIndex = 6; shot("12_wifi_scan", UiMode::WIFI_SCAN);
-  shot("13_wifi_connect", UiMode::WIFI_CONNECT);
-  shot("14_volume", UiMode::AUDIO_VOLUME);
-  shot("15_info", UiMode::SYSTEM_INFO);
-  g_ui.input = TextInput(); snprintf(g_ui.input.title, 24, "Enter talkgroup"); snprintf(g_ui.input.buffer, 65, "2222");
-  g_ui.input.numeric = true; g_ui.input.maxLen = 8; g_ui.input.target = InputTarget::TG_DIRECT;
-  shot("16_input_tg", UiMode::TEXT_INPUT);
-  g_ui.input = TextInput(); snprintf(g_ui.input.title, 24, "Wi-Fi password"); snprintf(g_ui.input.buffer, 65, "secret123");
-  g_ui.input.secret = true; g_ui.input.target = InputTarget::WIFI_PASSWORD;
-  shot("17_input_password", UiMode::TEXT_INPUT);
-  g_ui.setupFlow = true; shot("18_setup_servers", UiMode::CONFIG_PROFILES);
+  g_ui.menuIndex = 3; shot("06_menu_volume_row", UiMode::MENU);
+  g_ui.menuIndex = 8; shot("07_menu_scrolled", UiMode::MENU);
+  g_ui.networkIndex = 1; shot("08_networks", UiMode::NETWORKS);
+  g_ui.editProfile = 1; g_ui.editField = 3; shot("09_network_edit", UiMode::NETWORK_EDIT);
+  g_ui.tgIndex = 2; shot("10_talkgroups", UiMode::TALKGROUPS);
+  g_ui.tgIndex = 0; shot("11_talkgroups_enter_row", UiMode::TALKGROUPS);
+  g_ui.heardIndex = 1; shot("12_last_heard", UiMode::LAST_HEARD);
+  g_ui.slider = SliderTarget::VOLUME; shot("13_slider_volume", UiMode::SLIDER);
+  g_ui.slider = SliderTarget::BRIGHTNESS; shot("14_slider_brightness", UiMode::SLIDER);
+  shot("15_wifi_home", UiMode::WIFI_HOME);
+  g_ui.input = TextInput(); snprintf(g_ui.input.title, 24, "Name (optional)"); snprintf(g_ui.input.buffer, 65, "Lombardia");
+  g_ui.input.maxLen = 13; g_ui.input.target = InputTarget::FAVORITE_ADD_NAME;
+  shot("16_input_fav_name", UiMode::TEXT_INPUT);
+  g_ns.state = NetState::WAIT_CHALLENGE; snprintf(g_ns.error, 28, "Login rejected"); g_heard.clear();
+  shot("17_home_login_error", UiMode::MAIN);
+  g_ui.setupFlow = true; g_ui.tgIndex = 1; shot("18_setup_talkgroup", UiMode::TALKGROUPS);
   return 0;
 }

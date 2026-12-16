@@ -6,6 +6,7 @@
 #include "audio_hw.h"
 #include "call_info.h"
 #include "hal/keyboard.h"
+#include "hal/lcd_st7789.h"
 #include "net_rewind.h"
 #include "notice.h"
 #include "rtos.h"
@@ -20,7 +21,10 @@ UiState g_ui;
 
 namespace {
 
-constexpr uint32_t FRAME_INTERVAL_MS = 50;   // 20 fps cap
+constexpr uint32_t FRAME_INTERVAL_MS = 50;      // 20 fps cap
+constexpr uint32_t VOLUME_OVERLAY_MS = 1500;
+constexpr int VOLUME_STEP = 5;                  // percent per key press
+constexpr int BRIGHTNESS_MIN = 5;               // percent, never fully dark
 
 // ------------------------------------------------------------
 // Keyboard
@@ -35,13 +39,15 @@ struct Keys {
     bool down = false;
     bool left = false;
     bool right = false;
+    char base = 0;          // unshifted key, for symbol shortcuts
     char chars[8] = {};
     uint8_t charCount = 0;
 
+    // Letter shortcut, either case.
     bool has(char c) const
     {
         for (uint8_t i = 0; i < charCount; ++i)
-            if (chars[i] == c || chars[i] == (c ^ 0x20)) return true;   // either case
+            if (chars[i] == c || chars[i] == (c ^ 0x20)) return true;
         return false;
     }
 };
@@ -60,6 +66,7 @@ Keys toKeys(const hal::KeyEvent& e)
     k.down = e.base == '.';
     k.left = e.base == ',';
     k.right = e.base == '/';
+    k.base = e.fn ? 0 : e.base;
     if (!e.fn && e.ch >= 32 && e.ch <= 126) k.chars[k.charCount++] = e.ch;
     return k;
 }
@@ -73,6 +80,13 @@ uint8_t wrapStep(uint8_t value, int delta, uint8_t count)
 {
     if (!count) return 0;
     return (uint8_t)(((int)value + delta + count) % count);
+}
+
+void moveCursor(uint8_t& cursor, const Keys& k, uint8_t count)
+{
+    if (k.up) cursor = wrapStep(cursor, -1, count);
+    if (k.down) cursor = wrapStep(cursor, +1, count);
+    if (count && cursor >= count) cursor = count - 1;
 }
 
 // ------------------------------------------------------------
@@ -93,7 +107,7 @@ void applyActiveProfile()
     memcpy(params.password, p.password, sizeof(params.password));
     params.talkgroup = settings.activeTG;
     netConnect(params);
-    Serial.printf("[UI] active profile %s (%s) TG %lu\n",
+    Serial.printf("[UI] network %s (%s) TG %lu\n",
                   p.name, p.host, (unsigned long)settings.activeTG);
 }
 
@@ -114,6 +128,8 @@ bool tuneTalkgroup(uint32_t tg)
         return false;
     }
     settings.activeTG = tg;
+    const int fav = favoriteFind(tg);
+    if (fav >= 0) settings.activeTGIndex = (uint8_t)fav;
     settingsSave();   // persists "currenttg", even outside favorites
     netSwitchTalkgroup(tg);
     return true;
@@ -122,13 +138,40 @@ bool tuneTalkgroup(uint32_t tg)
 void stepFavorite(int delta)
 {
     if (!settings.favoriteTGCount || txBlocksChanges("TG")) return;
+    // Continue from the current TG when it is a favorite.
+    const int cur = favoriteFind(settings.activeTG);
+    if (cur >= 0) settings.activeTGIndex = (uint8_t)cur;
+    else if (delta > 0) settings.activeTGIndex = settings.favoriteTGCount - 1;
+    else settings.activeTGIndex = 0;
     settings.activeTGIndex = wrapStep(settings.activeTGIndex, delta, settings.favoriteTGCount);
     tuneTalkgroup(settings.favoriteTGs[settings.activeTGIndex]);
 }
 
-void stepProfile(int delta)
+void toggleFavorite()
 {
-    if (txBlocksChanges("server")) return;
+    const int i = favoriteFind(settings.activeTG);
+    char msg[40];
+    if (i >= 0) {
+        if (settings.favoriteTGCount <= 1) {
+            noticeError("Keep at least one favorite");
+            return;
+        }
+        favoriteDelete((uint8_t)i);
+        snprintf(msg, sizeof(msg), "TG %lu removed from favorites", (unsigned long)settings.activeTG);
+    } else if (favoriteAdd(settings.activeTG)) {
+        snprintf(msg, sizeof(msg), "TG %lu added to favorites", (unsigned long)settings.activeTG);
+    } else {
+        noticeError("Favorite list full");
+        return;
+    }
+    noticePost(msg);
+}
+
+void selectNetwork(uint8_t index);
+
+void stepNetwork(int delta)
+{
+    if (txBlocksChanges("network")) return;
     const uint8_t n = settings.profileCount;
     uint8_t next = settings.activeProfileIndex;
     for (uint8_t tries = 0; tries < n; ++tries) {
@@ -136,12 +179,29 @@ void stepProfile(int delta)
         if (profileReady(next)) break;
     }
     if (next == settings.activeProfileIndex || !profileReady(next)) {
-        noticePost("No other ready DMR server");
+        noticePost("No other ready network");
         return;
     }
     settings.activeProfileIndex = next;
     settingsSave();
     applyActiveProfile();
+    noticePost(profileName());
+}
+
+void changeVolume(int deltaPercent)
+{
+    volumeSetPercent(volumePercent() + deltaPercent);
+    audioHwSetVolume(settings.speakerVolume);
+    settingsMarkDirty();   // debounced NVS write
+}
+
+void changeBrightness(int deltaPercent)
+{
+    int pct = (settings.brightness * 100 + 127) / 255 + deltaPercent;
+    pct = pct < BRIGHTNESS_MIN ? BRIGHTNESS_MIN : pct > 100 ? 100 : pct;
+    settings.brightness = (uint8_t)((pct * 255 + 50) / 100);
+    hal::lcdSetBacklight(settings.brightness);
+    settingsMarkDirty();
 }
 
 void toggleTxMode()
@@ -225,7 +285,7 @@ void beginNumberInput(InputTarget target, const char* title, uint32_t value,
 }
 
 void routeAfterWifiConnected();
-void enterServersStep(bool guided);
+void enterNetworksStep(bool guided);
 void enterTalkgroupStep(bool guided);
 
 void finishSetupAndListen()
@@ -242,8 +302,12 @@ void commitInput()
 
     switch (in.target) {
         case InputTarget::TG_DIRECT:
-            tuneTalkgroup(number);
-            navigateBack();
+            if (tuneTalkgroup(number)) {
+                if (g_ui.setupFlow) finishSetupAndListen();
+                else resetNavigation(UiMode::MAIN);
+            } else {
+                navigateBack();
+            }
             return;
 
         case InputTarget::PRIVATE_ID:
@@ -261,8 +325,23 @@ void commitInput()
             return;
 
         case InputTarget::FAVORITE_ADD:
-            if (favoriteAdd(number)) g_ui.tgIndex = settings.favoriteTGCount - 1;
-            else noticeError(dmrIdValid(number) ? "Favorite list full" : "Invalid talkgroup");
+            if (favoriteAdd(number)) {
+                g_ui.tgIndex = settings.favoriteTGCount;   // row of the new favorite
+                // Offer a label right away; ESC keeps it unnamed.
+                const uint8_t idx = settings.favoriteTGCount - 1;
+                navigateBack();
+                beginInput(InputTarget::FAVORITE_ADD_NAME, "Name (optional)", "", false, false,
+                           sizeof(settings.favoriteNames[0]) - 1, idx);
+                return;
+            }
+            noticeError(!dmrIdValid(number) ? "Invalid talkgroup"
+                        : favoriteFind(number) >= 0 ? "Already a favorite" : "Favorite list full");
+            navigateBack();
+            return;
+
+        case InputTarget::FAVORITE_ADD_NAME:
+        case InputTarget::FAVORITE_RENAME:
+            favoriteRename(in.index, in.buffer);
             navigateBack();
             return;
 
@@ -341,135 +420,163 @@ void handleTextInput(const Keys& k)
 // Screens: key handling
 // ------------------------------------------------------------
 
+void openSlider(SliderTarget t)
+{
+    g_ui.slider = t;
+    navigateTo(UiMode::SLIDER);
+}
+
+void openTalkgroups()
+{
+    const int fav = favoriteFind(settings.activeTG);
+    g_ui.tgIndex = fav >= 0 ? (uint8_t)(fav + 1) : 0;
+    navigateTo(UiMode::TALKGROUPS);
+}
+
 void handleMain(const Keys& k)
 {
-    if (k.has('m')) {
-        g_ui.configIndex = CI_RETURN;
-        navigateTo(UiMode::CONFIG_HOME);
+    if (k.base == '-' || k.base == '=') {
+        changeVolume(k.base == '-' ? -VOLUME_STEP : VOLUME_STEP);
+        g_ui.volumeOverlayUntilMs = millis() + VOLUME_OVERLAY_MS;
+    } else if (k.has('m') || k.esc) {
+        if (k.has('m')) {
+            g_ui.menuIndex = 0;
+            navigateTo(UiMode::MENU);
+        }
+    } else if (k.has('n')) {
+        enterNetworksStep(false);
+    } else if (k.has('t') || k.enter) {
+        if (!txBlocksChanges("TG")) openTalkgroups();
+    } else if (k.has('f')) {
+        toggleFavorite();
+    } else if (k.has('h')) {
+        g_ui.heardIndex = 0;
+        navigateTo(UiMode::LAST_HEARD);
     } else if (k.up) {
         stepFavorite(-1);
     } else if (k.down) {
         stepFavorite(+1);
     } else if (k.left) {
-        stepProfile(-1);
+        stepNetwork(-1);
     } else if (k.right) {
-        stepProfile(+1);
-    } else if (k.enter) {
-        if (!txBlocksChanges("TG"))
-            beginNumberInput(InputTarget::TG_DIRECT, "Enter talkgroup", 0);
+        stepNetwork(+1);
     } else if (k.has('c')) {
         toggleTxMode();
     } else if (k.has('i')) {
         if (!txBlocksChanges("private ID"))
-            beginNumberInput(InputTarget::PRIVATE_ID, "Private DMR ID", settings.privateId);
+            beginNumberInput(InputTarget::PRIVATE_ID, "Private call DMR ID", settings.privateId);
     }
 }
 
-void handleConfigHome(const Keys& k)
+void handleMenu(const Keys& k)
 {
     if (k.esc || k.del) {
         navigateBack();
         return;
     }
-    if (k.up) g_ui.configIndex = wrapStep(g_ui.configIndex, -1, CI_COUNT);
-    if (k.down) g_ui.configIndex = wrapStep(g_ui.configIndex, +1, CI_COUNT);
+    moveCursor(g_ui.menuIndex, k, MI_COUNT);
+
+    // Left / right adjust the sliders and toggles in place.
+    if (k.left || k.right) {
+        const int dir = k.right ? 1 : -1;
+        if (g_ui.menuIndex == MI_VOLUME) changeVolume(dir * VOLUME_STEP);
+        else if (g_ui.menuIndex == MI_BRIGHTNESS) changeBrightness(dir * 10);
+        return;
+    }
     if (!k.enter) return;
 
-    switch (g_ui.configIndex) {
-        case CI_RETURN:
-            if (!activeProfileReady()) {
-                noticeError("Configure a DMR server first");
-                enterServersStep(false);
-                return;
-            }
-            g_ui.setupFlow = false;
-            resetNavigation(UiMode::MAIN);
+    switch (g_ui.menuIndex) {
+        case MI_NETWORKS:    enterNetworksStep(false); return;
+        case MI_TALKGROUPS:  openTalkgroups(); return;
+        case MI_LAST_HEARD:  g_ui.heardIndex = 0; navigateTo(UiMode::LAST_HEARD); return;
+        case MI_VOLUME:      openSlider(SliderTarget::VOLUME); return;
+        case MI_PRIVATE_ID:
+            beginNumberInput(InputTarget::PRIVATE_ID, "Private call DMR ID", settings.privateId);
             return;
-        case CI_SERVERS:    enterServersStep(false); return;
-        case CI_TALKGROUPS: enterTalkgroupStep(false); return;
-        case CI_WIFI:       g_ui.setupFlow = false; navigateTo(UiMode::WIFI_HOME); return;
-        case CI_VOLUME:     navigateTo(UiMode::AUDIO_VOLUME); return;
-        case CI_INFO:       navigateTo(UiMode::SYSTEM_INFO); return;
-        case CI_FLIP:
+        case MI_WIFI:        g_ui.setupFlow = false; navigateTo(UiMode::WIFI_HOME); return;
+        case MI_BRIGHTNESS:  openSlider(SliderTarget::BRIGHTNESS); return;
+        case MI_ROTATE:
             settings.lcdFlip = !settings.lcdFlip;
             settingsSave();
             ui::gfxSetFlip(settings.lcdFlip);
             return;
+        case MI_INFO:        navigateTo(UiMode::SYSTEM_INFO); return;
     }
 }
 
-void selectProfile(uint8_t index)
+void selectNetwork(uint8_t index)
 {
-    if (txBlocksChanges("server")) return;
+    if (txBlocksChanges("network")) return;
     settings.activeProfileIndex = index;
     settingsSave();
     applyActiveProfile();
-    if (g_ui.setupFlow) enterTalkgroupStep(true);
-    else navigateBack(UiMode::CONFIG_HOME);
+    if (g_ui.setupFlow) {
+        enterTalkgroupStep(true);
+    } else {
+        noticePost(profileName());
+        resetNavigation(UiMode::MAIN);
+    }
 }
 
-void openProfileEditor(uint8_t index)
+void openNetworkEditor(uint8_t index)
 {
     g_ui.editProfile = index;
     g_ui.editField = 0;
-    navigateTo(UiMode::CONFIG_PROFILE_EDIT);
+    navigateTo(UiMode::NETWORK_EDIT);
 }
 
-void handleProfiles(const Keys& k)
+void handleNetworks(const Keys& k)
 {
     const uint8_t n = settings.profileCount;
     if (k.esc) {
-        navigateBack(UiMode::CONFIG_HOME);
+        navigateBack();
         return;
     }
-    if (k.up) g_ui.profileIndex = wrapStep(g_ui.profileIndex, -1, n);
-    if (k.down) g_ui.profileIndex = wrapStep(g_ui.profileIndex, +1, n);
-    if (g_ui.profileIndex >= n) g_ui.profileIndex = n ? n - 1 : 0;
+    moveCursor(g_ui.networkIndex, k, n);
 
     if (k.has('a')) {
-        if (addProfile()) openProfileEditor(settings.profileCount - 1);
-        else noticeError("Maximum number of servers");
+        if (addProfile()) openNetworkEditor(settings.profileCount - 1);
+        else noticeError("Maximum number of networks");
         return;
     }
     if (k.has('d')) {
         if (n <= 1) {
-            noticeError("Keep at least one server");
+            noticeError("Keep at least one network");
             return;
         }
-        if (g_ui.profileIndex == settings.activeProfileIndex && txBlocksChanges("server")) return;
-        const bool wasActive = g_ui.profileIndex == settings.activeProfileIndex;
-        deleteProfileAt(g_ui.profileIndex);
-        if (g_ui.profileIndex >= settings.profileCount) g_ui.profileIndex = settings.profileCount - 1;
+        if (g_ui.networkIndex == settings.activeProfileIndex && txBlocksChanges("network")) return;
+        const bool wasActive = g_ui.networkIndex == settings.activeProfileIndex;
+        deleteProfileAt(g_ui.networkIndex);
+        if (g_ui.networkIndex >= settings.profileCount) g_ui.networkIndex = settings.profileCount - 1;
         if (wasActive) applyActiveProfile();
         return;
     }
     if (k.has('e') && n) {
-        openProfileEditor(g_ui.profileIndex);
+        openNetworkEditor(g_ui.networkIndex);
         return;
     }
     if (k.enter && n) {
-        // A complete profile is selected directly; an incomplete one opens the editor.
-        if (profileReady(g_ui.profileIndex)) selectProfile(g_ui.profileIndex);
-        else openProfileEditor(g_ui.profileIndex);
+        // A complete network is used directly; an incomplete one opens the editor.
+        if (profileReady(g_ui.networkIndex)) selectNetwork(g_ui.networkIndex);
+        else openNetworkEditor(g_ui.networkIndex);
     }
 }
 
-void handleProfileEditor(const Keys& k)
+void handleNetworkEditor(const Keys& k)
 {
     if (k.esc) {
-        g_ui.profileIndex = g_ui.editProfile;
-        navigateBack(UiMode::CONFIG_PROFILES);
+        g_ui.networkIndex = g_ui.editProfile;
+        navigateBack(UiMode::NETWORKS);
         return;
     }
-    if (k.up) g_ui.editField = wrapStep(g_ui.editField, -1, PF_COUNT);
-    if (k.down) g_ui.editField = wrapStep(g_ui.editField, +1, PF_COUNT);
+    moveCursor(g_ui.editField, k, PF_COUNT);
     if (!k.enter) return;
 
     const uint8_t idx = g_ui.editProfile;
     DmrProfile& p = settings.profiles[idx];
     switch (g_ui.editField) {
         case PF_NAME:
-            beginInput(InputTarget::PROFILE_FIELD, "Server name", p.name, false, false,
+            beginInput(InputTarget::PROFILE_FIELD, "Network name", p.name, false, false,
                        sizeof(p.name) - 1, idx, PF_NAME);
             break;
         case PF_HOST:
@@ -480,22 +587,21 @@ void handleProfileEditor(const Keys& k)
             beginNumberInput(InputTarget::PROFILE_FIELD, "UDP port", p.port, idx, PF_PORT);
             break;
         case PF_RADIO_ID:
-            beginNumberInput(InputTarget::PROFILE_FIELD, "Radio ID", p.radioId, idx, PF_RADIO_ID);
+            beginNumberInput(InputTarget::PROFILE_FIELD, "Your DMR ID", p.radioId, idx, PF_RADIO_ID);
             break;
         case PF_PASSWORD:
             // Never prefill: the stored password is not shown or printed.
-            beginInput(InputTarget::PROFILE_FIELD, "Server password", "", false, true,
+            beginInput(InputTarget::PROFILE_FIELD, "Hotspot password", "", false, true,
                        sizeof(p.password) - 1, idx, PF_PASSWORD);
             break;
         case PF_SAVE:
             if (!profileReady(idx)) {
-                noticeError("Complete host, Radio ID, password");
+                noticeError("Fill in host, DMR ID, password");
                 return;
             }
-            g_ui.profileIndex = idx;
-            // Pop the editor, then select from the list context.
-            navigateBack(UiMode::CONFIG_PROFILES);
-            selectProfile(idx);
+            g_ui.networkIndex = idx;
+            navigateBack(UiMode::NETWORKS);
+            selectNetwork(idx);
             break;
     }
 }
@@ -503,43 +609,74 @@ void handleProfileEditor(const Keys& k)
 void handleTalkgroups(const Keys& k)
 {
     const uint8_t n = settings.favoriteTGCount;
+    const uint8_t rows = n + 1;   // row 0: enter a number
     if (k.esc) {
-        navigateBack(UiMode::CONFIG_HOME);
+        navigateBack();
         return;
     }
-    if (k.up) g_ui.tgIndex = wrapStep(g_ui.tgIndex, -1, n);
-    if (k.down) g_ui.tgIndex = wrapStep(g_ui.tgIndex, +1, n);
-    if (g_ui.tgIndex >= n) g_ui.tgIndex = n ? n - 1 : 0;
+    moveCursor(g_ui.tgIndex, k, rows);
+    const bool onFavorite = g_ui.tgIndex > 0 && g_ui.tgIndex <= n;
+    const uint8_t fav = onFavorite ? g_ui.tgIndex - 1 : 0;
 
     if (k.has('a')) {
         if (n >= MAX_FAVORITE_TGS) noticeError("Favorite list full");
-        else beginNumberInput(InputTarget::FAVORITE_ADD, "New favorite TG", 0);
+        else beginNumberInput(InputTarget::FAVORITE_ADD, "Add favorite TG", 0);
         return;
     }
-    if (k.has('e') && n) {
+    if (k.has('e') && onFavorite) {
         beginNumberInput(InputTarget::FAVORITE_EDIT, "Edit favorite TG",
-                         settings.favoriteTGs[g_ui.tgIndex], g_ui.tgIndex);
+                         settings.favoriteTGs[fav], fav);
         return;
     }
-    if (k.has('d')) {
+    if (k.has('r') && onFavorite) {
+        beginInput(InputTarget::FAVORITE_RENAME, "Favorite name", settings.favoriteNames[fav],
+                   false, false, sizeof(settings.favoriteNames[0]) - 1, fav);
+        return;
+    }
+    if (k.has('d') && onFavorite) {
         if (n <= 1) noticeError("Keep at least one favorite");
-        else favoriteDelete(g_ui.tgIndex);
-        if (g_ui.tgIndex >= settings.favoriteTGCount) g_ui.tgIndex = settings.favoriteTGCount - 1;
+        else favoriteDelete(fav);
+        if (g_ui.tgIndex > settings.favoriteTGCount) g_ui.tgIndex = settings.favoriteTGCount;
         return;
     }
-    if (k.enter && n) {
-        if (!tuneTalkgroup(settings.favoriteTGs[g_ui.tgIndex])) return;
-        settings.activeTGIndex = g_ui.tgIndex;
-        settingsSave();
-        if (g_ui.setupFlow) finishSetupAndListen();
-        else resetNavigation(UiMode::MAIN);
+    if (!k.enter) return;
+
+    if (!onFavorite) {
+        beginNumberInput(InputTarget::TG_DIRECT, "Talkgroup number", 0);
+        return;
     }
+    if (!tuneTalkgroup(settings.favoriteTGs[fav])) return;
+    if (g_ui.setupFlow) finishSetupAndListen();
+    else resetNavigation(UiMode::MAIN);
+}
+
+void handleLastHeard(const Keys& k)
+{
+    if (k.esc || k.del) {
+        navigateBack();
+        return;
+    }
+    HeardEntry list[LAST_HEARD_MAX];
+    const size_t n = lastHeardSnapshot(list, LAST_HEARD_MAX);
+    moveCursor(g_ui.heardIndex, k, (uint8_t)n);
+    if (!k.enter || !n) return;
+
+    // Quick private call to the selected station (still needs PTT).
+    if (txBlocksChanges("private ID")) return;
+    const HeardEntry& h = list[g_ui.heardIndex];
+    settings.privateId = h.id;
+    settingsSave();
+    g_ui.txMode = TxCallMode::PRIVATE;
+    char msg[48];
+    snprintf(msg, sizeof(msg), "PRIVATE to %s", h.callsign[0] ? h.callsign : "station");
+    noticePost(msg);
+    resetNavigation(UiMode::MAIN);
 }
 
 void handleWifiHome(const Keys& k)
 {
     if (k.esc) {
-        navigateBack(UiMode::CONFIG_HOME);
+        navigateBack(UiMode::MENU);
         return;
     }
     if (k.enter) {
@@ -572,8 +709,7 @@ void handleWifiScan(const Keys& k)
         return;
     }
     if (wifiScanRunning() || !n) return;
-    if (k.up) g_ui.wifiIndex = wrapStep(g_ui.wifiIndex, -1, n);
-    if (k.down) g_ui.wifiIndex = wrapStep(g_ui.wifiIndex, +1, n);
+    moveCursor(g_ui.wifiIndex, k, n);
     if (!k.enter) return;
 
     const WifiScanEntry& e = wifiScanEntry(g_ui.wifiIndex);
@@ -599,67 +735,63 @@ void handleWifiConnect(const Keys& k)
     }
 }
 
-void handleVolume(const Keys& k)
+void handleSlider(const Keys& k)
 {
-    if (k.esc || k.del) {
-        navigateBack(UiMode::CONFIG_HOME);
+    if (k.esc || k.del || k.enter) {
+        navigateBack(UiMode::MENU);
         return;
     }
-    int v = settings.speakerVolume;
-    if (k.left) v -= 10;
-    if (k.right) v += 10;
-    if (k.up) v += 1;
-    if (k.down) v -= 1;
-    v = v < 0 ? 0 : v > 255 ? 255 : v;
-    if (v != settings.speakerVolume) {
-        settings.speakerVolume = (uint8_t)v;
-        audioHwSetVolume(settings.speakerVolume);
-        settingsMarkDirty();   // debounced NVS write
-    }
+    int delta = 0;
+    if (k.right || k.base == '=') delta = 5;
+    if (k.left || k.base == '-') delta = -5;
+    if (k.up) delta = 1;
+    if (k.down) delta = -1;
+    if (!delta) return;
+    if (g_ui.slider == SliderTarget::VOLUME) changeVolume(delta);
+    else changeBrightness(delta);
 }
 
 void handleSimpleBack(const Keys& k)
 {
-    if (k.esc || k.del || k.enter) navigateBack(UiMode::CONFIG_HOME);
+    if (k.esc || k.del || k.enter) navigateBack(UiMode::MENU);
 }
 
 // ------------------------------------------------------------
 // Setup flow
 // ------------------------------------------------------------
 
-void enterServersStep(bool guided)
+void enterNetworksStep(bool guided)
 {
     g_ui.setupFlow = guided;
-    g_ui.profileIndex = settings.activeProfileIndex < settings.profileCount
+    g_ui.networkIndex = settings.activeProfileIndex < settings.profileCount
         ? settings.activeProfileIndex : 0;
-    navigateTo(UiMode::CONFIG_PROFILES);
+    navigateTo(UiMode::NETWORKS);
 }
 
 void enterTalkgroupStep(bool guided)
 {
     g_ui.setupFlow = guided;
-    g_ui.tgIndex = settings.activeTGIndex < settings.favoriteTGCount ? settings.activeTGIndex : 0;
-    navigateTo(UiMode::CONFIG_TGS);
+    openTalkgroups();
 }
 
 void routeAfterWifiConnected()
 {
     normalizeActiveProfile();
     if (!activeProfileReady()) {
-        noticePost("Wi-Fi OK. Select a DMR server.");
-        enterServersStep(true);
+        noticePost("Wi-Fi OK. Choose a DMR network.");
+        enterNetworksStep(true);
         return;
     }
-    // With exactly one usable profile, do not force a server choice.
+    // With exactly one usable network, do not force a choice.
     if (g_ui.setupFlow && readyProfileCount() > 1) {
-        enterServersStep(true);
+        enterNetworksStep(true);
         return;
     }
     if (g_ui.setupFlow) {
         enterTalkgroupStep(true);
         return;
     }
-    navigateBack(UiMode::CONFIG_HOME);
+    navigateBack(UiMode::MENU);
 }
 
 void serviceWifiConnect()
@@ -667,7 +799,6 @@ void serviceWifiConnect()
     const WifiConnectPhase phase = wifiConnectPhase();
 
     if (g_ui.bootConnect && phase != WifiConnectPhase::CONNECTING) {
-        // Background attempt started at boot from the RX screen.
         g_ui.bootConnect = false;
         // Stay on the RX screen: the Wi-Fi manager keeps retrying the saved
         // network in background. Settings > Wi-Fi is one key away.
@@ -687,17 +818,18 @@ void serviceWifiConnect()
 void dispatchKeys(const Keys& k)
 {
     switch (g_ui.mode) {
-        case UiMode::MAIN:                handleMain(k); break;
-        case UiMode::CONFIG_HOME:         handleConfigHome(k); break;
-        case UiMode::CONFIG_PROFILES:     handleProfiles(k); break;
-        case UiMode::CONFIG_PROFILE_EDIT: handleProfileEditor(k); break;
-        case UiMode::CONFIG_TGS:          handleTalkgroups(k); break;
-        case UiMode::WIFI_HOME:           handleWifiHome(k); break;
-        case UiMode::WIFI_SCAN:           handleWifiScan(k); break;
-        case UiMode::WIFI_CONNECT:        handleWifiConnect(k); break;
-        case UiMode::AUDIO_VOLUME:        handleVolume(k); break;
-        case UiMode::SYSTEM_INFO:         handleSimpleBack(k); break;
-        case UiMode::TEXT_INPUT:          handleTextInput(k); break;
+        case UiMode::MAIN:         handleMain(k); break;
+        case UiMode::MENU:         handleMenu(k); break;
+        case UiMode::NETWORKS:     handleNetworks(k); break;
+        case UiMode::NETWORK_EDIT: handleNetworkEditor(k); break;
+        case UiMode::TALKGROUPS:   handleTalkgroups(k); break;
+        case UiMode::LAST_HEARD:   handleLastHeard(k); break;
+        case UiMode::WIFI_HOME:    handleWifiHome(k); break;
+        case UiMode::WIFI_SCAN:    handleWifiScan(k); break;
+        case UiMode::WIFI_CONNECT: handleWifiConnect(k); break;
+        case UiMode::SLIDER:       handleSlider(k); break;
+        case UiMode::SYSTEM_INFO:  handleSimpleBack(k); break;
+        case UiMode::TEXT_INPUT:   handleTextInput(k); break;
     }
 }
 
@@ -749,6 +881,7 @@ void uiBegin()
 {
     hal::keyboardBegin();
     ui::gfxBegin(settings.lcdFlip);
+    hal::lcdSetBacklight(settings.brightness);
 }
 
 void uiBootRoute()

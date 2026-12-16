@@ -19,6 +19,10 @@ using namespace ui;
 
 namespace {
 
+// ------------------------------------------------------------
+// Formatting helpers
+// ------------------------------------------------------------
+
 void formatIp(char* out, size_t len, uint32_t ip)
 {
     if (!ip) {
@@ -33,12 +37,20 @@ void formatIp(char* out, size_t len, uint32_t ip)
 void formatDuration(char* out, size_t len, uint32_t ms)
 {
     const uint32_t s = ms / 1000;
-    snprintf(out, len, "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    snprintf(out, len, "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
 }
 
-// ------------------------------------------------------------
-// MAIN (RX / PTT)
-// ------------------------------------------------------------
+// "now", "45s", "12m", "3h"
+void formatAgo(char* out, size_t len, uint32_t ms)
+{
+    const uint32_t s = ms / 1000;
+    if (s < 5) snprintf(out, len, "now");
+    else if (s < 60) snprintf(out, len, "%lus", (unsigned long)s);
+    else if (s < 3600) snprintf(out, len, "%lum", (unsigned long)(s / 60));
+    else snprintf(out, len, "%luh", (unsigned long)(s / 3600));
+}
+
+uint8_t brightnessPercent() { return (uint8_t)((settings.brightness * 100 + 127) / 255); }
 
 void drawBadge(int xRight, int y, const char* label, uint16_t color)
 {
@@ -46,6 +58,26 @@ void drawBadge(int xRight, int y, const char* label, uint16_t color)
     gfx().fillRoundRect(xRight - w, y, w, 13, 3, color);
     text(xRight - w + 4, y + 3, label, C_BG);
 }
+
+// Big centered value with a bar, used by the volume popup and the slider.
+void drawLevelPanel(int y, int h, const char* label, uint8_t percent, uint16_t color, bool framed)
+{
+    auto& g = gfx();
+    const int x = 20, w = SCREEN_W - 40;
+    if (framed) {
+        g.fillRoundRect(x - 6, y, w + 12, h, 4, C_PANEL);
+        g.drawRoundRect(x - 6, y, w + 12, h, 4, color);
+    }
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%u%%", percent);
+    text(x, y + 8, label, C_DIM);
+    textRight(x + w, y + 6, pct, C_TEXT, 2);
+    drawBar(x, y + h - 18, w, 11, percent, 100, color);
+}
+
+// ------------------------------------------------------------
+// MAIN (RX / PTT)
+// ------------------------------------------------------------
 
 void renderMain()
 {
@@ -62,7 +94,7 @@ void renderMain()
     drawScreenBase(APP_HEADER_TITLE);
     auto& g = gfx();
 
-    // --- status band -----------------------------------------------------
+    // --- status band: network + state ------------------------------------
     char state[20];
     uint16_t band;
     if (tx.active) {
@@ -76,7 +108,7 @@ void renderMain()
         snprintf(state, sizeof(state), "RX %s", d);
         band = C_RX_BAND;
     } else if (!profileOk) {
-        snprintf(state, sizeof(state), "NO SERVER");
+        snprintf(state, sizeof(state), "NO NETWORK");
         band = C_FAIL_BAND;
     } else if (!wifiUp) {
         snprintf(state, sizeof(state), "NO WI-FI");
@@ -89,196 +121,301 @@ void renderMain()
     textFit(5, CONTENT_Y + 5, SCREEN_W - textWidth(state) - 16, profileName(), C_TEXT);
     textRight(SCREEN_W - 5, CONTENT_Y + 5, state, C_TEXT);
 
-    // --- talkgroup + TX mode ---------------------------------------------
+    // --- talkgroup, its favorite name, TX mode ---------------------------
     char line[48];
     snprintf(line, sizeof(line), "TG %lu", (unsigned long)settings.activeTG);
     text(5, 36, line, C_ACCENT, 2);
+    int x = 5 + textWidth(line, 2) + 6;
 
+    char badge[20];
+    uint16_t badgeColor;
     if (g_ui.txMode == TxCallMode::PRIVATE) {
-        if (settings.privateId) snprintf(line, sizeof(line), "PRIV %lu", (unsigned long)settings.privateId);
-        else snprintf(line, sizeof(line), "PRIV ?");
-        drawBadge(SCREEN_W - 4, 37, line, C_WARN);
+        if (settings.privateId) snprintf(badge, sizeof(badge), "PRIV %lu", (unsigned long)settings.privateId);
+        else snprintf(badge, sizeof(badge), "PRIV ?");
+        badgeColor = C_WARN;
     } else {
-        drawBadge(SCREEN_W - 4, 37, "GROUP", C_OK);
+        snprintf(badge, sizeof(badge), "GROUP");
+        badgeColor = C_OK;
+    }
+    const int badgeX = SCREEN_W - 4 - textWidth(badge) - 8;
+    drawBadge(SCREEN_W - 4, 37, badge, badgeColor);
+
+    const int fav = favoriteFind(settings.activeTG);
+    if (fav >= 0) {
+        text(x, 37, "*", C_SELECT_TEXT);   // favorite marker
+        textFit(x + 8, 41, badgeX - x - 12, settings.favoriteNames[fav], C_DIM);
     }
 
-    // --- primary line ----------------------------------------------------
+    // --- who is talking ---------------------------------------------------
+    char l1[56] = "", l2[56] = "", l3[56] = "";
+    uint16_t c1 = C_TEXT, c3 = C_DIM;
     const char* primary = line;
     uint16_t primaryColor = C_TEXT;
+
     if (tx.active) {
         primary = "TRANSMITTING";
         primaryColor = C_ERR;
-    } else if (rxActive && ci.metadataValid) {
-        if (ci.callsign[0]) primary = ci.callsign;
-        else snprintf(line, sizeof(line), "%lu", (unsigned long)ci.source);
-    } else if (rxActive) {
-        primary = "RX audio...";
-    } else if (!profileOk) {
-        primary = "Set up a server";
-        primaryColor = C_WARN;
-    } else if (!wifiUp) {
-        primary = "Wi-Fi...";
-        primaryColor = C_WARN;
-    } else if (ns.state == NetState::WAIT_SUB_ACK) {
-        primary = "Switching TG...";
-    } else if (ready) {
-        primary = "Listening";
-        primaryColor = C_DIM;
-    } else {
-        primary = "Connecting...";
-        primaryColor = C_DIM;
-    }
-    textFit(5, 56, SCREEN_W - 10, primary, primaryColor, 2);
-
-    // --- detail lines ----------------------------------------------------
-    char l1[56] = "", l2[56] = "", l3[56] = "";
-    uint16_t c2 = C_DIM;
-
-    if (tx.active) {
         if (g_ui.txMode == TxCallMode::PRIVATE)
             snprintf(l1, sizeof(l1), "To private ID %lu", (unsigned long)settings.privateId);
         else
-            snprintf(l1, sizeof(l1), "To talkgroup %lu", (unsigned long)settings.activeTG);
-        snprintf(l2, sizeof(l2), "From %lu  pkts %lu  drop %lu",
-                 (unsigned long)profileRadioId(), (unsigned long)tx.packets,
-                 (unsigned long)tx.drops);
-    } else if (haveCi && ci.source) {
-        if (rxActive) {
-            snprintf(l1, sizeof(l1), "ID %lu%s", (unsigned long)ci.source,
-                     ci.privateCall ? "  PRIVATE" : "");
-        } else {
-            snprintf(l1, sizeof(l1), "Last: %s (%lu)",
-                     ci.callsign[0] ? ci.callsign : "?", (unsigned long)ci.source);
-        }
-        if (ci.name[0]) snprintf(l2, sizeof(l2), "%s", ci.name);
-        if (ci.location[0]) snprintf(l3, sizeof(l3), "%s", ci.location);
-        else if (ci.targetCall[0]) snprintf(l3, sizeof(l3), "Dest: %s", ci.targetCall);
-    } else if (profileOk) {
-        snprintf(l1, sizeof(l1), "%s:%u", profileHost(), profilePort());
+            snprintf(l1, sizeof(l1), "To TG %lu", (unsigned long)settings.activeTG);
+        snprintf(l2, sizeof(l2), "From %lu", (unsigned long)profileRadioId());
+    } else if (rxActive && ci.source) {
+        if (ci.callsign[0]) primary = ci.callsign;
+        else snprintf(line, sizeof(line), "%lu", (unsigned long)ci.source);
+        snprintf(l1, sizeof(l1), "%s", ci.name[0] ? ci.name : "");
+        snprintf(l2, sizeof(l2), "%s", ci.location);
+        snprintf(l3, sizeof(l3), "ID %lu%s", (unsigned long)ci.source,
+                 ci.privateCall ? "  PRIVATE CALL" : "");
+        if (ci.privateCall) c3 = C_WARN;
+    } else if (rxActive) {
+        primary = "Receiving...";
+    } else if (!profileOk) {
+        primary = "Choose a network";
+        primaryColor = C_WARN;
+        snprintf(l1, sizeof(l1), "Press N");
+    } else if (!wifiUp) {
+        primary = "Wi-Fi...";
+        primaryColor = C_WARN;
+    } else if (!ready) {
+        primary = ns.state == NetState::WAIT_SUB_ACK ? "Switching TG..." : "Connecting...";
+        primaryColor = C_DIM;
         if (ns.error[0]) {
-            snprintf(l2, sizeof(l2), "%s", ns.error);
-            c2 = C_WARN;
-        } else if (ready) {
-            snprintf(l2, sizeof(l2), "Subscribed to TG %lu", (unsigned long)ns.talkgroup);
+            snprintf(l1, sizeof(l1), "%s", ns.error);
+            c1 = C_WARN;
+        }
+    } else {
+        primary = "Listening";
+        primaryColor = C_DIM;
+        // Show the last station heard, with its name.
+        HeardEntry last;
+        if (lastHeardSnapshot(&last, 1)) {
+            char ago[8];
+            formatAgo(ago, sizeof(ago), now - last.lastMs);
+            snprintf(l1, sizeof(l1), "Last: %s  %s ago",
+                     last.callsign[0] ? last.callsign : "?", ago);
+            c1 = C_DIM;
+            snprintf(l2, sizeof(l2), "%s", last.name);
+            snprintf(l3, sizeof(l3), "%s", last.location);
+        } else if (ns.error[0]) {
+            snprintf(l1, sizeof(l1), "%s", ns.error);
+            c1 = C_WARN;
         }
     }
-    textFit(5, 76, SCREEN_W - 10, l1, C_DIM);
-    textFit(5, 87, SCREEN_W - 10, l2, c2);
+
+    textFit(5, 56, SCREEN_W - 10, primary, primaryColor, 2);
+    textFit(5, 75, SCREEN_W - 10, l1, c1);
+    textFit(5, 86, SCREEN_W - 10, l2, C_DIM);
 
     if (tx.active) {
-        // Live microphone level.
         text(5, 99, "MIC", C_DIM);
         drawBar(26, 98, SCREEN_W - 32, 9, tx.micPeak, 32767,
                 tx.micPeak > 30000 ? C_ERR : C_OK);
     } else {
-        textFit(5, 98, SCREEN_W - 10, l3, C_DIM);
+        textFit(5, 97, SCREEN_W - 10, l3, c3);
     }
 
-    drawFooter("G0/P=PTT  C=group/priv  I=priv ID",
-               "UP/DN=TG  L/R=server  OK=TG#  M=menu");
+    drawFooter("N=network  T=talkgroup  F=fav  H=heard",
+               "-/= volume  M=menu  G0=PTT  C=grp/priv");
+
+    // Quick volume popup over the content.
+    if ((int32_t)(g_ui.volumeOverlayUntilMs - now) > 0)
+        drawLevelPanel(56, 44, "Volume", volumePercent(), C_OK, true);
 }
 
 // ------------------------------------------------------------
-// Settings screens
+// Settings menu
 // ------------------------------------------------------------
 
-void configRow(int i, ListRow& r)
+void menuRow(int i, ListRow& r)
 {
-    static const char* const labels[CI_COUNT] = {
-        "Return to RX", "DMR servers", "Talkgroups", "Wi-Fi", "Volume", "System info",
-        "Rotate display",
-    };
-    snprintf(r.left, sizeof(r.left), "%s", labels[i]);
     switch (i) {
-        case CI_SERVERS:    snprintf(r.right, sizeof(r.right), "%s", profileName()); break;
-        case CI_TALKGROUPS: snprintf(r.right, sizeof(r.right), "TG %lu", (unsigned long)settings.activeTG); break;
-        case CI_WIFI:       snprintf(r.right, sizeof(r.right), "%s", wifiConnected() ? "online" : "offline"); break;
-        case CI_VOLUME:     snprintf(r.right, sizeof(r.right), "%u", settings.speakerVolume); break;
-        case CI_FLIP:       snprintf(r.right, sizeof(r.right), "%s", settings.lcdFlip ? "180" : "0"); break;
-        default: break;
+        case MI_NETWORKS:
+            snprintf(r.left, sizeof(r.left), "Networks");
+            snprintf(r.right, sizeof(r.right), "%s", profileName());
+            break;
+        case MI_TALKGROUPS:
+            snprintf(r.left, sizeof(r.left), "Talkgroups");
+            snprintf(r.right, sizeof(r.right), "TG %lu", (unsigned long)settings.activeTG);
+            break;
+        case MI_LAST_HEARD:
+            snprintf(r.left, sizeof(r.left), "Last heard");
+            break;
+        case MI_VOLUME:
+            snprintf(r.left, sizeof(r.left), "Volume");
+            snprintf(r.right, sizeof(r.right), "< %u%% >", volumePercent());
+            break;
+        case MI_PRIVATE_ID:
+            snprintf(r.left, sizeof(r.left), "Private call ID");
+            if (settings.privateId) snprintf(r.right, sizeof(r.right), "%lu", (unsigned long)settings.privateId);
+            else snprintf(r.right, sizeof(r.right), "not set");
+            break;
+        case MI_WIFI:
+            snprintf(r.left, sizeof(r.left), "Wi-Fi");
+            snprintf(r.right, sizeof(r.right), "%s", wifiConnected() ? "online" : "offline");
+            break;
+        case MI_BRIGHTNESS:
+            snprintf(r.left, sizeof(r.left), "Brightness");
+            snprintf(r.right, sizeof(r.right), "< %u%% >", brightnessPercent());
+            break;
+        case MI_ROTATE:
+            snprintf(r.left, sizeof(r.left), "Rotate display");
+            snprintf(r.right, sizeof(r.right), "%s", settings.lcdFlip ? "180" : "0");
+            break;
+        case MI_INFO:
+            snprintf(r.left, sizeof(r.left), "System info");
+            snprintf(r.right, sizeof(r.right), "v%s", APP_VERSION);
+            break;
     }
 }
 
-void renderConfigHome()
+void renderMenu()
 {
-    drawScreenChrome("Settings", "UP/DN=move  ENTER=open", "ESC=back to RX");
-    drawList(CI_COUNT, g_ui.configIndex, configRow);
+    drawScreenChrome("Settings", "UP/DN=move  ENTER=open  L/R=adjust", "ESC=back");
+    drawList(MI_COUNT, g_ui.menuIndex, menuRow);
 }
 
-void profileRow(int i, ListRow& r)
+// ------------------------------------------------------------
+// Networks
+// ------------------------------------------------------------
+
+void networkRow(int i, ListRow& r)
 {
     const DmrProfile& p = settings.profiles[i];
     const bool active = i == settings.activeProfileIndex;
     const bool ready = profileReady(i);
     snprintf(r.left, sizeof(r.left), "%c %s", active ? '>' : ' ', p.name);
-    snprintf(r.right, sizeof(r.right), "%s", ready ? (active ? "ACTIVE" : "READY") : "NOT SET");
+    snprintf(r.right, sizeof(r.right), "%s", ready ? (active ? "IN USE" : "") : "SET UP");
     r.color = active ? C_OK : ready ? C_TEXT : C_WARN;
 }
 
-void renderProfiles()
+void renderNetworks()
 {
-    drawScreenChrome(g_ui.setupFlow ? "2/3  DMR server" : "DMR servers",
-                     "ENTER=use (edit if incomplete)  E=edit",
-                     "A=add  D=delete  ESC=back");
-    drawList(settings.profileCount, g_ui.profileIndex, profileRow);
+    drawScreenChrome(g_ui.setupFlow ? "2/3  Choose a network" : "Networks",
+                     "ENTER=use  E=edit  A=add  D=delete",
+                     "ESC=back");
+    drawList(settings.profileCount, g_ui.networkIndex, networkRow);
 }
 
-void profileFieldRow(int i, ListRow& r)
+void networkFieldRow(int i, ListRow& r)
 {
     const DmrProfile& p = settings.profiles[g_ui.editProfile];
     switch (i) {
         case PF_NAME:
-            snprintf(r.left, sizeof(r.left), "Name  %s", p.name);
+            snprintf(r.left, sizeof(r.left), "Name");
+            snprintf(r.right, sizeof(r.right), "%.15s", p.name);
             break;
         case PF_HOST:
             snprintf(r.left, sizeof(r.left), "Host  %s", p.host[0] ? p.host : "(missing)");
             if (!p.host[0]) r.color = C_WARN;
             break;
         case PF_PORT:
-            snprintf(r.left, sizeof(r.left), "Port  %u", p.port);
+            snprintf(r.left, sizeof(r.left), "Port");
+            snprintf(r.right, sizeof(r.right), "%u", p.port);
             break;
         case PF_RADIO_ID:
-            if (p.radioId) snprintf(r.left, sizeof(r.left), "Radio ID  %lu", (unsigned long)p.radioId);
+            snprintf(r.left, sizeof(r.left), "Your DMR ID");
+            if (p.radioId) snprintf(r.right, sizeof(r.right), "%lu", (unsigned long)p.radioId);
             else {
-                snprintf(r.left, sizeof(r.left), "Radio ID  (missing)");
+                snprintf(r.right, sizeof(r.right), "missing");
                 r.color = C_WARN;
             }
             break;
         case PF_PASSWORD:
-            snprintf(r.left, sizeof(r.left), "Password  %s", p.password[0] ? "********" : "(missing)");
+            snprintf(r.left, sizeof(r.left), "Password");
+            snprintf(r.right, sizeof(r.right), "%s", p.password[0] ? "********" : "missing");
             if (!p.password[0]) r.color = C_WARN;
             break;
         case PF_SAVE:
-            snprintf(r.left, sizeof(r.left), "Save and use");
+            snprintf(r.left, sizeof(r.left), "Save and connect");
             r.color = profileReady(g_ui.editProfile) ? C_OK : C_FAINT;
             break;
     }
 }
 
-void renderProfileEditor()
+void renderNetworkEditor()
 {
     const DmrProfile& p = settings.profiles[g_ui.editProfile];
-    drawScreenChrome(p.name[0] ? p.name : "DMR server", "UP/DN=field  ENTER=edit", "ESC=back");
-    drawList(PF_COUNT, g_ui.editField, profileFieldRow);
+    drawScreenChrome(p.name[0] ? p.name : "Network", "UP/DN=field  ENTER=edit", "ESC=back");
+    drawList(PF_COUNT, g_ui.editField, networkFieldRow);
 }
 
-void tgRow(int i, ListRow& r)
+// ------------------------------------------------------------
+// Talkgroups
+// ------------------------------------------------------------
+
+void talkgroupRow(int i, ListRow& r)
 {
-    const uint32_t tg = settings.favoriteTGs[i];
+    if (i == 0) {
+        snprintf(r.left, sizeof(r.left), "+ Enter TG number");
+        r.color = C_ACCENT;
+        return;
+    }
+    const uint32_t tg = settings.favoriteTGs[i - 1];
+    const char* name = settings.favoriteNames[i - 1];
     const bool current = tg == settings.activeTG;
-    snprintf(r.left, sizeof(r.left), "%c TG %lu", current ? '>' : ' ', (unsigned long)tg);
+    snprintf(r.left, sizeof(r.left), "%c TG %-8lu %s", current ? '>' : '*', (unsigned long)tg, name);
     if (current) {
-        snprintf(r.right, sizeof(r.right), "CURRENT");
+        snprintf(r.right, sizeof(r.right), "NOW");
         r.color = C_OK;
     }
 }
 
 void renderTalkgroups()
 {
-    drawScreenChrome(g_ui.setupFlow ? "3/3  Talkgroup" : "Favorite talkgroups",
-                     g_ui.setupFlow ? "ENTER=use and start RX  E=edit" : "ENTER=tune  E=edit",
-                     "A=add  D=delete  ESC=back");
-    drawList(settings.favoriteTGCount, g_ui.tgIndex, tgRow);
+    drawScreenChrome(g_ui.setupFlow ? "3/3  Choose a talkgroup" : "Talkgroups",
+                     "ENTER=tune  A=add  R=rename",
+                     "E=edit number  D=delete  ESC=back");
+    drawList(settings.favoriteTGCount + 1, g_ui.tgIndex, talkgroupRow);
+}
+
+// ------------------------------------------------------------
+// Last heard (two line rows)
+// ------------------------------------------------------------
+
+void renderLastHeard()
+{
+    drawScreenChrome("Last heard", "UP/DN=scroll  ENTER=private call", "ESC=back");
+    auto& g = gfx();
+
+    HeardEntry list[LAST_HEARD_MAX];
+    const size_t n = lastHeardSnapshot(list, LAST_HEARD_MAX);
+    if (!n) {
+        text(8, 50, "Nobody heard yet", C_DIM);
+        return;
+    }
+    if (g_ui.heardIndex >= n) g_ui.heardIndex = (uint8_t)(n - 1);
+
+    constexpr int ROW_H = 32;
+    constexpr int ROWS = CONTENT_H / ROW_H;   // 3
+    const int first = g_ui.heardIndex >= ROWS ? g_ui.heardIndex - ROWS + 1 : 0;
+    const uint32_t now = millis();
+
+    for (int row = 0; row < ROWS && first + row < (int)n; ++row) {
+        const HeardEntry& h = list[first + row];
+        const int y = LIST_Y + row * ROW_H;
+        const bool sel = first + row == g_ui.heardIndex;
+        if (sel) g.fillRoundRect(2, y, SCREEN_W - 4, ROW_H - 2, 3, C_SELECT);
+
+        char call[16], right[24], ago[8];
+        snprintf(call, sizeof(call), "%s", h.callsign[0] ? h.callsign : "");
+        if (!call[0]) snprintf(call, sizeof(call), "%lu", (unsigned long)h.id);
+        formatAgo(ago, sizeof(ago), now - h.lastMs);
+        if (h.active) snprintf(right, sizeof(right), "TG %lu  LIVE", (unsigned long)h.talkgroup);
+        else snprintf(right, sizeof(right), "TG %lu  %s", (unsigned long)h.talkgroup, ago);
+
+        const uint16_t callColor = h.active ? C_OK : sel ? C_SELECT_TEXT : C_TEXT;
+        text(7, y + 4, call, callColor);
+        const int nameX = 7 + textWidth(call) + 8;
+        const int rightW = textWidth(right);
+        textFit(nameX, y + 4, SCREEN_W - 12 - rightW - nameX, h.name, sel ? C_TEXT : C_DIM);
+        textRight(SCREEN_W - 7, y + 4, right, h.active ? C_OK : C_DIM);
+
+        char second[56];
+        if (h.location[0]) snprintf(second, sizeof(second), "%s", h.location);
+        else snprintf(second, sizeof(second), "ID %lu", (unsigned long)h.id);
+        textFit(7, y + 16, SCREEN_W - 14, second, C_DIM);
+    }
 }
 
 // ------------------------------------------------------------
@@ -347,16 +484,21 @@ void renderWifiConnect()
 }
 
 // ------------------------------------------------------------
-// Volume / info / text input
+// Slider / info / text input
 // ------------------------------------------------------------
 
-void renderVolume()
+void renderSlider()
 {
-    drawScreenChrome("Volume", "LEFT/RIGHT=-/+10  UP/DN=+/-1", "ESC=back (saved automatically)");
+    const bool vol = g_ui.slider == SliderTarget::VOLUME;
+    drawScreenChrome(vol ? "Volume" : "Brightness",
+                     "LEFT/RIGHT or -/= : 5%   UP/DN: 1%",
+                     "ENTER/ESC=done (saved automatically)");
+    const uint8_t pct = vol ? volumePercent() : brightnessPercent();
     char buf[8];
-    snprintf(buf, sizeof(buf), "%u", settings.speakerVolume);
-    text((SCREEN_W - textWidth(buf, 4)) / 2, 34, buf, C_TEXT, 4);
-    drawBar(14, 78, SCREEN_W - 28, 14, settings.speakerVolume, 255, C_OK);
+    snprintf(buf, sizeof(buf), "%u%%", pct);
+    text((SCREEN_W - textWidth(buf, 4)) / 2, 30, buf, C_TEXT, 4);
+    drawBar(14, 74, SCREEN_W - 28, 16, pct, 100, vol ? C_OK : C_SELECT_TEXT);
+    if (vol && pct == 0) text(14, 96, "Muted", C_WARN);
 }
 
 void renderInfo()
@@ -379,8 +521,8 @@ void renderInfo()
     row(buf);
     snprintf(buf, sizeof(buf), "Server %s  %s", srv, netStateLabel(ns.state));
     row(buf);
-    snprintf(buf, sizeof(buf), "RX pkts %lu  played %lu  drop %lu",
-             (unsigned long)ns.rxAudioPackets, (unsigned long)rx.played, (unsigned long)rx.drops);
+    snprintf(buf, sizeof(buf), "RX pkts %lu  played %lu  gaps %lu",
+             (unsigned long)ns.rxAudioPackets, (unsigned long)rx.played, (unsigned long)rx.underruns);
     row(buf);
     snprintf(buf, sizeof(buf), "Decode avg %lu us  max %lu us",
              (unsigned long)rx.decodeAvgUs, (unsigned long)rx.decodeMaxUs);
@@ -432,6 +574,8 @@ void renderTextInput()
     textRight(SCREEN_W - 6, boxY + 32, count, C_FAINT);
     if (in.target == InputTarget::PROFILE_FIELD && in.secret)
         text(6, boxY + 32, "Empty keeps current", C_FAINT);
+    if (in.target == InputTarget::FAVORITE_ADD_NAME)
+        text(6, boxY + 32, "ESC = no name", C_FAINT);
 }
 
 } // namespace
@@ -439,16 +583,17 @@ void renderTextInput()
 void renderCurrentScreen()
 {
     switch (g_ui.mode) {
-        case UiMode::MAIN:                renderMain(); break;
-        case UiMode::CONFIG_HOME:         renderConfigHome(); break;
-        case UiMode::CONFIG_PROFILES:     renderProfiles(); break;
-        case UiMode::CONFIG_PROFILE_EDIT: renderProfileEditor(); break;
-        case UiMode::CONFIG_TGS:          renderTalkgroups(); break;
-        case UiMode::WIFI_HOME:           renderWifiHome(); break;
-        case UiMode::WIFI_SCAN:           renderWifiScan(); break;
-        case UiMode::WIFI_CONNECT:        renderWifiConnect(); break;
-        case UiMode::AUDIO_VOLUME:        renderVolume(); break;
-        case UiMode::SYSTEM_INFO:         renderInfo(); break;
-        case UiMode::TEXT_INPUT:          renderTextInput(); break;
+        case UiMode::MAIN:         renderMain(); break;
+        case UiMode::MENU:         renderMenu(); break;
+        case UiMode::NETWORKS:     renderNetworks(); break;
+        case UiMode::NETWORK_EDIT: renderNetworkEditor(); break;
+        case UiMode::TALKGROUPS:   renderTalkgroups(); break;
+        case UiMode::LAST_HEARD:   renderLastHeard(); break;
+        case UiMode::WIFI_HOME:    renderWifiHome(); break;
+        case UiMode::WIFI_SCAN:    renderWifiScan(); break;
+        case UiMode::WIFI_CONNECT: renderWifiConnect(); break;
+        case UiMode::SLIDER:       renderSlider(); break;
+        case UiMode::SYSTEM_INFO:  renderInfo(); break;
+        case UiMode::TEXT_INPUT:   renderTextInput(); break;
     }
 }

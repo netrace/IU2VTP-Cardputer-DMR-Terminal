@@ -37,6 +37,7 @@ struct Settings {
 
     // Favorites are a list; the current group TG is independent of it.
     uint32_t favoriteTGs[MAX_FAVORITE_TGS] = {222};
+    char favoriteNames[MAX_FAVORITE_TGS][14] = {};   // optional labels
     uint8_t favoriteTGCount = 1;
     uint8_t activeTGIndex = 0;   // favorite cursor used by UP/DOWN
     uint32_t activeTG = 222;     // current group TG, persisted as "currenttg"
@@ -44,6 +45,7 @@ struct Settings {
     uint32_t privateId = 0;      // private TX destination, never alters activeTG
     uint8_t speakerVolume = 170; // 0..255
     bool lcdFlip = false;        // rotate the display 180 degrees
+    uint8_t brightness = 200;    // LCD backlight 0..255
 };
 
 extern Settings settings;
@@ -69,8 +71,15 @@ uint32_t profileRadioId();
 const char* profilePassword();
 
 // Favorites. Editing the list never changes the current TG.
-bool favoriteAdd(uint32_t tg);
+bool favoriteAdd(uint32_t tg, const char* name = nullptr);
 void favoriteSet(uint8_t index, uint32_t tg);
+void favoriteRename(uint8_t index, const char* name);
 void favoriteDelete(uint8_t index);
+int favoriteFind(uint32_t tg);                 // index or -1
+const char* favoriteName(uint32_t tg);         // label or "" when none
+
+// Volume shown to the user as 0..100 %, stored as the raw 0..255 value.
+uint8_t volumePercent();
+void volumeSetPercent(int percent);
 
 inline bool dmrIdValid(uint32_t id) { return id > 0 && id <= DMR_ID_MAX; }

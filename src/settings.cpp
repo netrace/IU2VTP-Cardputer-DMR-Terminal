@@ -34,6 +34,7 @@ void makePresetProfiles()
     settings.activeProfileIndex = 0;
     settings.favoriteTGCount = 1;
     settings.favoriteTGs[0] = 222;
+    snprintf(settings.favoriteNames[0], sizeof(settings.favoriteNames[0]), "Italia");
     settings.activeTGIndex = 0;
     settings.activeTG = 222;
 }
@@ -49,6 +50,7 @@ void terminateStrings()
         p.password[sizeof(p.password) - 1] = 0;
         if (p.port == 0) p.port = DMR_DEFAULT_PORT;
     }
+    for (auto& n : settings.favoriteNames) n[sizeof(n) - 1] = 0;
 }
 
 } // namespace
@@ -68,6 +70,8 @@ void settingsSave()
     prefs.putUChar("volume", settings.speakerVolume);
     prefs.putUInt("privid", settings.privateId);
     prefs.putBool("lcdflip", settings.lcdFlip);
+    prefs.putUChar("bright", settings.brightness);
+    prefs.putBytes("tgnames", settings.favoriteNames, sizeof(settings.favoriteNames));
     prefs.end();
     s_dirty = false;
 }
@@ -112,6 +116,8 @@ void settingsLoad()
     settings.speakerVolume = prefs.getUChar("volume", 170);
     settings.privateId = prefs.getUInt("privid", 0);
     settings.lcdFlip = prefs.getBool("lcdflip", false);
+    settings.brightness = prefs.getUChar("bright", 200);
+    prefs.getBytes("tgnames", settings.favoriteNames, sizeof(settings.favoriteNames));
     prefs.end();
 
     terminateStrings();
@@ -277,11 +283,13 @@ const char* profilePassword()
 // Favorite talkgroups
 // ------------------------------------------------------------
 
-bool favoriteAdd(uint32_t tg)
+bool favoriteAdd(uint32_t tg, const char* name)
 {
-    if (!dmrIdValid(tg) || settings.favoriteTGCount >= MAX_FAVORITE_TGS)
+    if (!dmrIdValid(tg) || settings.favoriteTGCount >= MAX_FAVORITE_TGS || favoriteFind(tg) >= 0)
         return false;
-    settings.favoriteTGs[settings.favoriteTGCount++] = tg;
+    const uint8_t i = settings.favoriteTGCount++;
+    settings.favoriteTGs[i] = tg;
+    snprintf(settings.favoriteNames[i], sizeof(settings.favoriteNames[i]), "%s", name ? name : "");
     settingsSave();
     return true;
 }
@@ -293,18 +301,53 @@ void favoriteSet(uint8_t index, uint32_t tg)
     settingsSave();
 }
 
+void favoriteRename(uint8_t index, const char* name)
+{
+    if (index >= settings.favoriteTGCount) return;
+    snprintf(settings.favoriteNames[index], sizeof(settings.favoriteNames[index]), "%s", name ? name : "");
+    settingsSave();
+}
+
 void favoriteDelete(uint8_t index)
 {
     if (settings.favoriteTGCount <= 1 || index >= settings.favoriteTGCount) return;
 
-    for (uint8_t i = index; i + 1 < settings.favoriteTGCount; ++i)
+    for (uint8_t i = index; i + 1 < settings.favoriteTGCount; ++i) {
         settings.favoriteTGs[i] = settings.favoriteTGs[i + 1];
+        memcpy(settings.favoriteNames[i], settings.favoriteNames[i + 1], sizeof(settings.favoriteNames[i]));
+    }
     settings.favoriteTGCount--;
     settings.favoriteTGs[settings.favoriteTGCount] = 0;
+    settings.favoriteNames[settings.favoriteTGCount][0] = 0;
 
     if (settings.activeTGIndex > index ||
         settings.activeTGIndex >= settings.favoriteTGCount) {
         if (settings.activeTGIndex > 0) settings.activeTGIndex--;
     }
     settingsSave();
+}
+
+int favoriteFind(uint32_t tg)
+{
+    for (uint8_t i = 0; i < settings.favoriteTGCount; ++i)
+        if (settings.favoriteTGs[i] == tg) return i;
+    return -1;
+}
+
+const char* favoriteName(uint32_t tg)
+{
+    const int i = favoriteFind(tg);
+    return i >= 0 ? settings.favoriteNames[i] : "";
+}
+
+uint8_t volumePercent()
+{
+    return (uint8_t)((settings.speakerVolume * 100 + 127) / 255);
+}
+
+void volumeSetPercent(int percent)
+{
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+    settings.speakerVolume = (uint8_t)((percent * 255 + 50) / 100);
 }
