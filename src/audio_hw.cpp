@@ -37,6 +37,12 @@ void audioHwReleaseFromTx()
     xSemaphoreGive(s_lock);
 }
 
+bool audioHwPlayHeld(const int16_t* pcm8k, size_t samples)
+{
+    if (!hal::speakerStart()) return false;   // no-op when already running
+    return hal::speakerWrite8k(pcm8k, samples, s_volume, pdMS_TO_TICKS(500));
+}
+
 void audioHwSetVolume(uint8_t volume)
 {
     s_volume = volume;

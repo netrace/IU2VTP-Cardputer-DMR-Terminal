@@ -3,8 +3,10 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include "audio_agc.h"
 #include "audio_hw.h"
 #include "call_info.h"
+#include "hal/i2s_audio.h"
 #include "hal/keyboard.h"
 #include "hal/lcd_st7789.h"
 #include "net_rewind.h"
@@ -248,6 +250,10 @@ void toggleTxMode()
 
 void pttPressed()
 {
+    if (txVoiceMicTestPhase() != MIC_TEST_IDLE) {
+        noticeError("Microphone test running");
+        return;
+    }
     if (txVoiceActive()) {
         noticeError("TX still ending, try again");
         return;
@@ -526,7 +532,7 @@ void handleMenu(const Keys& k)
     // Left / right adjust the sliders and toggles in place.
     if (k.left || k.right) {
         const int dir = k.right ? 1 : -1;
-        if (g_ui.menuIndex == MI_VOLUME) changeVolume(dir * VOLUME_STEP);
+        if (g_ui.menuIndex == MI_AUDIO) changeVolume(dir * VOLUME_STEP);
         else if (g_ui.menuIndex == MI_BRIGHTNESS) changeBrightness(dir * 10);
         return;
     }
@@ -536,7 +542,7 @@ void handleMenu(const Keys& k)
         case MI_NETWORKS:    enterNetworksStep(false); return;
         case MI_TALKGROUPS:  openTalkgroups(); return;
         case MI_LAST_HEARD:  g_ui.heardIndex = 0; navigateTo(UiMode::LAST_HEARD); return;
-        case MI_VOLUME:      openSlider(SliderTarget::VOLUME); return;
+        case MI_AUDIO:       g_ui.audioIndex = 0; navigateTo(UiMode::AUDIO); return;
         case MI_PRIVATE_ID:
             beginNumberInput(InputTarget::PRIVATE_ID, "Private call DMR ID", settings.privateId);
             return;
@@ -863,6 +869,67 @@ void handleSlider(const Keys& k)
     else changeBrightness(delta);
 }
 
+void applyAudioSettings()
+{
+    audioHwSetVolume(settings.speakerVolume);
+    hal::micSetGainDb(settings.micGainDb);
+    agcApplySettings(settings.agcEnabled, settings.agcLevel, settings.agcMaxBoostDb);
+}
+
+void handleAudio(const Keys& k)
+{
+    // While the microphone test runs, keys wait (it lasts about 6 s).
+    if (txVoiceMicTestPhase() != MIC_TEST_IDLE) return;
+    if (k.esc || k.del) {
+        navigateBack(UiMode::MENU);
+        return;
+    }
+    moveCursor(g_ui.audioIndex, k, AI_COUNT);
+
+    const int dir = k.right || k.base == '=' ? 1 : (k.left || k.base == '-') ? -1 : 0;
+    if (dir) {
+        switch (g_ui.audioIndex) {
+            case AI_VOLUME:
+                changeVolume(dir * VOLUME_STEP);
+                return;
+            case AI_MIC_GAIN: {
+                int g = settings.micGainDb + dir;
+                settings.micGainDb = (int8_t)(g < -6 ? -6 : g > 12 ? 12 : g);
+                break;
+            }
+            case AI_AGC:
+                settings.agcEnabled = !settings.agcEnabled;
+                break;
+            case AI_AGC_LEVEL: {
+                int l = settings.agcLevel + dir;
+                settings.agcLevel = (uint8_t)(l < 0 ? 0 : l > 2 ? 2 : l);
+                break;
+            }
+            case AI_AGC_MAX: {
+                int m = settings.agcMaxBoostDb + dir * 6;
+                settings.agcMaxBoostDb = (uint8_t)(m < 6 ? 6 : m > 18 ? 18 : m);
+                break;
+            }
+            default:
+                return;
+        }
+        applyAudioSettings();
+        settingsMarkDirty();
+        return;
+    }
+    if (!k.enter) return;
+    if (g_ui.audioIndex == AI_VOLUME) {
+        openSlider(SliderTarget::VOLUME);
+    } else if (g_ui.audioIndex == AI_AGC) {
+        settings.agcEnabled = !settings.agcEnabled;
+        applyAudioSettings();
+        settingsMarkDirty();
+    } else if (g_ui.audioIndex == AI_MIC_TEST) {
+        if (txVoiceActive()) noticeError("Release PTT first");
+        else txVoiceMicTest();
+    }
+}
+
 void handleSimpleBack(const Keys& k)
 {
     if (k.esc || k.del || k.enter) navigateBack(UiMode::MENU);
@@ -941,6 +1008,7 @@ void dispatchKeys(const Keys& k)
         case UiMode::WIFI_SCAN:    handleWifiScan(k); break;
         case UiMode::WIFI_CONNECT: handleWifiConnect(k); break;
         case UiMode::SLIDER:       handleSlider(k); break;
+        case UiMode::AUDIO:        handleAudio(k); break;
         case UiMode::SYSTEM_INFO:  handleSimpleBack(k); break;
         case UiMode::TEXT_INPUT:   handleTextInput(k); break;
     }
@@ -995,6 +1063,7 @@ void uiBegin()
     hal::keyboardBegin();
     ui::gfxBegin(settings.lcdFlip);
     hal::lcdSetBacklight(settings.brightness);
+    applyAudioSettings();
 }
 
 void uiBootRoute()

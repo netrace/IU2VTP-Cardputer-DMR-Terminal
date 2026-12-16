@@ -18,4 +18,7 @@ bool audioHwPlay(const int16_t* pcm8k, size_t samples);
 bool audioHwAcquireForTx(TickType_t wait);
 void audioHwReleaseFromTx();     // restarts the speaker
 
+// Plays 8 kHz PCM while tx_voice holds the audio path (microphone test).
+bool audioHwPlayHeld(const int16_t* pcm8k, size_t samples);
+
 void audioHwSetVolume(uint8_t volume);

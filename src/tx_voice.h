@@ -37,4 +37,11 @@ void txVoiceStart(const TxRequest& req);   // PTT pressed
 void txVoiceStop();                        // PTT released
 
 bool txVoiceActive();
+
+// Microphone test: record 3 s, then play back on the speaker.
+enum MicTestPhase : uint8_t { MIC_TEST_IDLE, MIC_TEST_RECORDING, MIC_TEST_PLAYING };
+void txVoiceMicTest();
+MicTestPhase txVoiceMicTestPhase();
+uint32_t txVoiceMicTestPhaseMs();   // time spent in the current phase
+uint32_t txVoiceMicPeak();          // live microphone peak, 0..32767
 TxVoiceStatus txVoiceStatus();

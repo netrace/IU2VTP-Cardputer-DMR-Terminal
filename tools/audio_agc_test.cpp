@@ -71,6 +71,31 @@ int main()
     CHECK(peak <= (int)agc::LIMIT, "attack peak %d", peak);
     std::printf("attack 300->30000 -> peak %d, clipped %u\n", peak, a.clipped - before);
 
+    // 5. AGC off: fixed classic gain, limiter still prevents clipping.
+    agcApplySettings(false, 1, 12);
+    agcReset(a);
+    rms = run(a, 1000.0f, 50, &peak);
+    CHECK(std::fabs(a.gain - agc::GAIN_START) < 1e-4f, "AGC off gain %.3f", a.gain);
+    const uint32_t clipBefore = a.clipped;
+    run(a, 30000.0f, 20, &peak);
+    CHECK(a.clipped == clipBefore && peak <= (int)agc::LIMIT, "AGC off must still limit");
+    std::printf("off    in=1000   -> rms %.0f gain %.3f (fixed)\n", rms, a.gain);
+
+    // 6. Loudness levels are ordered, and the max boost caps quiet stations.
+    double lv[3];
+    for (int l = 0; l < 3; ++l) {
+        agcApplySettings(true, (uint8_t)l, 18);
+        agcReset(a);
+        lv[l] = run(a, 2000.0f, 200, nullptr);
+    }
+    CHECK(lv[0] < lv[1] && lv[1] < lv[2], "levels not ordered %.0f %.0f %.0f", lv[0], lv[1], lv[2]);
+    agcApplySettings(true, 1, 6);
+    agcReset(a);
+    run(a, 50.0f, 400, nullptr);
+    CHECK(a.gain <= agc::GAIN_START * 2.0f + 0.01f, "max boost 6 dB exceeded: %.3f", a.gain);
+    std::printf("levels low/med/high rms %.0f / %.0f / %.0f\n", lv[0], lv[1], lv[2]);
+    agcApplySettings(true, 1, 12);   // defaults
+
     if (failures) return 1;
     std::printf("RX AGC OK\n");
     return 0;

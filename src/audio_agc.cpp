@@ -2,6 +2,16 @@
 
 #include <math.h>
 
+AgcConfig g_agcConfig;
+
+void agcApplySettings(bool enabled, uint8_t level, uint8_t maxBoostDb)
+{
+    static const float TARGETS[3] = {1800.0f, agc::TARGET_RMS, 3700.0f};   // ~-25, -22, -19 dBFS
+    g_agcConfig.targetRms = TARGETS[level <= 2 ? level : 1];
+    g_agcConfig.gainMax = agc::GAIN_START * powf(10.0f, (float)maxBoostDb / 20.0f);
+    g_agcConfig.enabled = enabled;
+}
+
 void agcReset(AudioAgc& a)
 {
     a.gain = agc::GAIN_START;
@@ -22,9 +32,12 @@ void agcProcess(AudioAgc& a, const float* in, int16_t* out, size_t n)
     const float rms = sqrtf(sumSq / (float)n);
 
     float desired = a.gain;   // gate: hold during pauses and noise
-    if (rms > agc::GATE_RMS) {
-        desired = agc::TARGET_RMS / rms;
-        if (desired > agc::GAIN_MAX) desired = agc::GAIN_MAX;
+    if (!g_agcConfig.enabled) {
+        desired = agc::GAIN_START;   // the classic fixed level, still peak limited
+    } else if (rms > agc::GATE_RMS) {
+        const float gainMax = g_agcConfig.gainMax;
+        desired = g_agcConfig.targetRms / rms;
+        if (desired > gainMax) desired = gainMax;
         if (desired < agc::GAIN_MIN) desired = agc::GAIN_MIN;
     }
     if (peak * desired > agc::LIMIT) {

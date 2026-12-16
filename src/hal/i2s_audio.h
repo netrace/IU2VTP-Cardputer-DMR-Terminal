@@ -21,6 +21,7 @@ bool speakerRunning();
 bool speakerWrite8k(const int16_t* pcm, size_t samples, uint8_t volume, TickType_t wait);
 
 bool micStart();
+void micSetGainDb(int db);   // 0 dB = reference gain (x8)
 void micStop();
 // Reads 16 kHz mono PCM with DC removal and the reference gain applied.
 bool micRead16k(int16_t* out, size_t samples, TickType_t wait);

@@ -49,6 +49,10 @@ const char* netStateLabel(NetState s) {
   case NetState::SUBSCRIBED: return "READY"; } return "?"; }
 TxVoiceStatus txVoiceStatus() { return g_tx; }
 bool txVoiceBackendAvailable() { return true; }
+MicTestPhase g_micPhase = MIC_TEST_IDLE;
+MicTestPhase txVoiceMicTestPhase() { return g_micPhase; }
+uint32_t txVoiceMicTestPhaseMs() { return 1200; }
+uint32_t txVoiceMicPeak() { return 15500; }
 bool callInfoSnapshot(CallInfo& o, TickType_t) { o = g_ci; return true; }
 RxAudioStats rxAudioStats() { RxAudioStats s = {}; s.played = 812; s.decodeAvgUs = 9100; s.decodeMaxUs = 14800; return s; }
 bool wifiConnected() { return g_wifi; }
@@ -143,6 +147,10 @@ int main() {
   snprintf(g_ui.dirQuery, sizeof g_ui.dirQuery, "2222"); g_ui.dirCount = tgDirectorySearch(g_ui.dirQuery, g_ui.dirResults, TG_DIRECTORY_MAX);
   g_ui.dirIndex = 1; shot("11d_directory_search_number", UiMode::TG_DIRECTORY);
   g_ui.heardIndex = 1; shot("12_last_heard", UiMode::LAST_HEARD);
+  g_ui.audioIndex = 1; shot("12b_audio", UiMode::AUDIO);
+  g_micPhase = MIC_TEST_RECORDING; g_ui.audioIndex = 5; shot("12c_audio_mic_test_rec", UiMode::AUDIO);
+  g_micPhase = MIC_TEST_PLAYING; shot("12d_audio_mic_test_play", UiMode::AUDIO);
+  g_micPhase = MIC_TEST_IDLE;
   g_ui.slider = SliderTarget::VOLUME; shot("13_slider_volume", UiMode::SLIDER);
   g_ui.slider = SliderTarget::BRIGHTNESS; shot("14_slider_brightness", UiMode::SLIDER);
   shot("15_wifi_home", UiMode::WIFI_HOME);

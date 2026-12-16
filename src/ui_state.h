@@ -19,6 +19,7 @@ enum class UiMode : uint8_t {
     WIFI_SCAN,
     WIFI_CONNECT,
     SLIDER,         // volume or brightness
+    AUDIO,          // volume, microphone gain, AGC, microphone test
     SYSTEM_INFO,
     TEXT_INPUT,
 };
@@ -49,11 +50,21 @@ enum ProfileField : uint8_t {
     PF_COUNT,
 };
 
+enum AudioItem : uint8_t {
+    AI_VOLUME,
+    AI_MIC_GAIN,
+    AI_AGC,
+    AI_AGC_LEVEL,
+    AI_AGC_MAX,
+    AI_MIC_TEST,
+    AI_COUNT,
+};
+
 enum MenuItem : uint8_t {
     MI_NETWORKS,
     MI_TALKGROUPS,
     MI_LAST_HEARD,
-    MI_VOLUME,
+    MI_AUDIO,
     MI_PRIVATE_ID,
     MI_WIFI,
     MI_BRIGHTNESS,
@@ -91,6 +102,7 @@ struct UiState {
     uint16_t dirCount = 0;
     uint16_t dirResults[TG_DIRECTORY_MAX];
     uint8_t heardIndex = 0;
+    uint8_t audioIndex = 0;
     uint8_t wifiIndex = 0;
     SliderTarget slider = SliderTarget::VOLUME;
 

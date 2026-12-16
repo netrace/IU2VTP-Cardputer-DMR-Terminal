@@ -1,6 +1,7 @@
 #include "i2s_audio.h"
 
 #include <driver/i2s.h>
+#include <math.h>
 #include <string.h>
 
 #include "board.h"
@@ -17,9 +18,10 @@ inline int32_t volumeToQ15(uint8_t v)
 }
 
 // Microphone: the vendor PDM path averages 2x oversampled data with a
-// magnification of 16, a net gain of about 8 after DC removal. Raised to 10
-// (+2 dB) after the first on air test with the Parrot.
-constexpr int32_t MIC_GAIN = 10;
+// magnification of 16, a net gain of about 8 after DC removal. That x8 is
+// the 0 dB reference of the user setting; the default +2 dB (about x10)
+// was chosen after the first on air test with the Parrot. Q8 fixed point.
+volatile int32_t s_micGainQ8 = 2578;   // 8 * 10^(2/20) * 256
 
 constexpr size_t SPK_CHUNK = 160;             // 8 kHz input samples per pass
 constexpr size_t MIC_CHUNK = 320;
@@ -149,6 +151,13 @@ bool micStart()
     return true;
 }
 
+void micSetGainDb(int db)
+{
+    if (db < -12) db = -12;
+    if (db > 18) db = 18;
+    s_micGainQ8 = (int32_t)lrintf(8.0f * 256.0f * powf(10.0f, (float)db / 20.0f));
+}
+
 void micStop()
 {
     if (!s_micRunning) return;
@@ -173,7 +182,7 @@ bool micRead16k(int16_t* out, size_t samples, TickType_t wait)
             const int32_t y = x - s_dcX1 + ((s_dcY1 * 255) >> 8);
             s_dcX1 = x;
             s_dcY1 = y;
-            out[i] = sat16(((y >> 8) * MIC_GAIN));
+            out[i] = sat16(((y >> 8) * s_micGainQ8) >> 8);
         }
         out += n;
         samples -= n;

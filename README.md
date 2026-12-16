@@ -85,7 +85,8 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The
 | **TG directory** | Type part of a name (`lomb`, `ital`, `cisar`) or the start of a number (`222`): the list filters as you type, best matches first. ENTER tunes, TAB adds to favorites, LEFT/RIGHT page. |
 | **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
-| **Settings** (`M`) | Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
+| **Settings** (`M`) | Networks, Talkgroups, Last heard, Audio, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
+| **Audio** | Volume; microphone gain (-6 to +12 dB, default +2); RX auto level (AGC) on/off, loudness (low, medium, high) and max boost (+6, +12, +18 dB); **microphone test**: records 3 s with a live level meter and plays it back, to tune the gain without going on air. LEFT/RIGHT or `-`/`=` adjust, settings are saved automatically. |
 
 **Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot** (marked PRIV). The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
 
@@ -175,7 +176,7 @@ ODTP 0x0920, 27 bytes
 → 3 × 9 byte DMR AMBE+2 frames
 → DMR rW/rX/rY/rZ deinterleave
 → classic mbelib (float output)
-→ AGC: about -22 dBFS per call, up to +12 dB, peak limit -1.4 dBFS
+→ AGC: about -22 dBFS per call, up to +12 dB, peak limit -1.4 dBFS (defaults; tunable in Settings > Audio)
 → 8 kHz mono, 2x upsampled to 16 kHz
 → I2S DMA (240 ms ring) → NS4168 speaker
 ```
@@ -304,13 +305,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.3.1.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.4.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.3.1_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.4.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -346,10 +347,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.3.1
+v1.4.0
 ```
 
-v1.3.1 shows the PTT destination on the home screen: the talkgroup with a green GROUP tag, or the private contact (number and callsign or service name, e.g. 9990 Parrot) with a yellow PRIVATE tag. It lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
+v1.4.0 adds the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a microphone test that records 3 seconds and plays them back.
+
+v1.3.1 showed the PTT destination on the home screen: the talkgroup with a green GROUP tag, or the private contact (number and callsign or service name, e.g. 9990 Parrot) with a yellow PRIVATE tag. It lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
 
 v1.3.0 added the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
 

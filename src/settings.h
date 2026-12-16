@@ -46,6 +46,12 @@ struct Settings {
     uint8_t speakerVolume = 170; // 0..255
     bool lcdFlip = false;        // rotate the display 180 degrees
     uint8_t brightness = 200;    // LCD backlight 0..255
+
+    // Audio tuning (Settings > Audio).
+    int8_t micGainDb = 2;        // relative to the reference mic gain (x8), -6..+12
+    bool agcEnabled = true;      // RX loudness normalization
+    uint8_t agcLevel = 1;        // 0 low, 1 medium, 2 high target loudness
+    uint8_t agcMaxBoostDb = 12;  // 6, 12 or 18 dB over the old fixed level
 };
 
 extern Settings settings;

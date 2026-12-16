@@ -268,9 +268,9 @@ void menuRow(int i, ListRow& r)
         case MI_LAST_HEARD:
             snprintf(r.left, sizeof(r.left), "Last heard");
             break;
-        case MI_VOLUME:
-            snprintf(r.left, sizeof(r.left), "Volume");
-            snprintf(r.right, sizeof(r.right), "< %u%% >", volumePercent());
+        case MI_AUDIO:
+            snprintf(r.left, sizeof(r.left), "Audio");
+            snprintf(r.right, sizeof(r.right), "vol < %u%% >", volumePercent());
             break;
         case MI_PRIVATE_ID:
             snprintf(r.left, sizeof(r.left), "Private call ID");
@@ -293,6 +293,75 @@ void menuRow(int i, ListRow& r)
             snprintf(r.left, sizeof(r.left), "System info");
             snprintf(r.right, sizeof(r.right), "v%s", APP_VERSION);
             break;
+    }
+}
+
+void audioRow(int i, ListRow& r)
+{
+    static const char* const LEVELS[3] = {"Low", "Medium", "High"};
+    switch (i) {
+        case AI_VOLUME:
+            snprintf(r.left, sizeof(r.left), "Volume");
+            snprintf(r.right, sizeof(r.right), "< %u%% >", volumePercent());
+            break;
+        case AI_MIC_GAIN:
+            snprintf(r.left, sizeof(r.left), "Mic gain");
+            snprintf(r.right, sizeof(r.right), "< %+d dB >", settings.micGainDb);
+            break;
+        case AI_AGC:
+            snprintf(r.left, sizeof(r.left), "RX auto level (AGC)");
+            snprintf(r.right, sizeof(r.right), "< %s >", settings.agcEnabled ? "On" : "Off");
+            break;
+        case AI_AGC_LEVEL:
+            snprintf(r.left, sizeof(r.left), "AGC loudness");
+            snprintf(r.right, sizeof(r.right), "< %s >", LEVELS[settings.agcLevel <= 2 ? settings.agcLevel : 1]);
+            if (!settings.agcEnabled) r.color = C_FAINT;
+            break;
+        case AI_AGC_MAX:
+            snprintf(r.left, sizeof(r.left), "AGC max boost");
+            snprintf(r.right, sizeof(r.right), "< +%u dB >", settings.agcMaxBoostDb);
+            if (!settings.agcEnabled) r.color = C_FAINT;
+            break;
+        case AI_MIC_TEST:
+            snprintf(r.left, sizeof(r.left), "Microphone test (3 s)");
+            snprintf(r.right, sizeof(r.right), "ENTER");
+            r.color = C_ACCENT;
+            break;
+    }
+}
+
+void renderAudio()
+{
+    drawScreenChrome("Audio", "UP/DN=move  L/R or -/= : adjust",
+                     "ENTER=open/test  ESC=back (auto saved)");
+    drawList(AI_COUNT, g_ui.audioIndex, audioRow);
+
+    const MicTestPhase phase = txVoiceMicTestPhase();
+    if (phase == MIC_TEST_IDLE) return;
+
+    // Microphone test panel over the list.
+    auto& g = gfx();
+    const int x = 14, y = 30, w = SCREEN_W - 28, h = 66;
+    g.fillRoundRect(x, y, w, h, 4, C_PANEL);
+    const uint32_t ms = txVoiceMicTestPhaseMs();
+    char buf[40];
+    if (phase == MIC_TEST_RECORDING) {
+        g.drawRoundRect(x, y, w, h, 4, C_ERR);
+        const uint32_t left = ms < 3000 ? (3000 - ms + 999) / 1000 : 0;
+        snprintf(buf, sizeof(buf), "Recording... speak now  %lus", (unsigned long)left);
+        text(x + 8, y + 8, buf, C_TEXT);
+        const uint32_t peak = txVoiceMicPeak();
+        text(x + 8, y + 26, "Level", C_DIM);
+        drawBar(x + 44, y + 25, w - 52, 10, peak, 32767,
+                peak > 30000 ? C_ERR : peak > 8000 ? C_OK : C_WARN);
+        text(x + 8, y + 46, peak > 30000 ? "Too loud: lower mic gain" :
+                            peak < 3000 ? "Quiet: speak up or raise gain" : "Good level", C_DIM);
+    } else {
+        g.drawRoundRect(x, y, w, h, 4, C_OK);
+        text(x + 8, y + 8, "Playing back...", C_TEXT);
+        drawBar(x + 8, y + 26, w - 16, 10, ms > 3000 ? 3000 : ms, 3000, C_OK);
+        snprintf(buf, sizeof(buf), "Mic gain %+d dB", settings.micGainDb);
+        text(x + 8, y + 46, buf, C_DIM);
     }
 }
 
@@ -675,6 +744,7 @@ void renderCurrentScreen()
         case UiMode::WIFI_SCAN:    renderWifiScan(); break;
         case UiMode::WIFI_CONNECT: renderWifiConnect(); break;
         case UiMode::SLIDER:       renderSlider(); break;
+        case UiMode::AUDIO:        renderAudio(); break;
         case UiMode::SYSTEM_INFO:  renderInfo(); break;
         case UiMode::TEXT_INPUT:   renderTextInput(); break;
     }

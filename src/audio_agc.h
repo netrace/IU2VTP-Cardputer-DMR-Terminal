@@ -33,5 +33,16 @@ constexpr float GATE_RMS = 40.0f;          // input RMS below this: hold gain
 constexpr float RELEASE = 0.03f;           // per frame, ~0.65 s time constant
 } // namespace agc
 
+// Runtime tuning, written by the UI task, read per frame by rx_audio.
+struct AgcConfig {
+    volatile bool enabled = true;                 // false: fixed GAIN_START, limiter kept
+    volatile float targetRms = agc::TARGET_RMS;
+    volatile float gainMax = agc::GAIN_MAX;
+};
+extern AgcConfig g_agcConfig;
+
+// Maps the user settings (level 0..2, max boost 6/12/18 dB) to g_agcConfig.
+void agcApplySettings(bool enabled, uint8_t level, uint8_t maxBoostDb);
+
 void agcReset(AudioAgc& a);                // call at the start of each call
 void agcProcess(AudioAgc& a, const float* in, int16_t* out, size_t n);

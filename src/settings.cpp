@@ -75,6 +75,10 @@ void settingsSave()
     prefs.putUInt("privid", settings.privateId);
     prefs.putBool("lcdflip", settings.lcdFlip);
     prefs.putUChar("bright", settings.brightness);
+    prefs.putChar("micgain", settings.micGainDb);
+    prefs.putBool("agcon", settings.agcEnabled);
+    prefs.putUChar("agclvl", settings.agcLevel);
+    prefs.putUChar("agcmax", settings.agcMaxBoostDb);
     prefs.putBytes("tgnames", settings.favoriteNames, sizeof(settings.favoriteNames));
     prefs.end();
     s_dirty = false;
@@ -121,6 +125,14 @@ void settingsLoad()
     settings.privateId = prefs.getUInt("privid", 0);
     settings.lcdFlip = prefs.getBool("lcdflip", false);
     settings.brightness = prefs.getUChar("bright", 200);
+    settings.micGainDb = prefs.getChar("micgain", 2);
+    settings.agcEnabled = prefs.getBool("agcon", true);
+    settings.agcLevel = prefs.getUChar("agclvl", 1);
+    settings.agcMaxBoostDb = prefs.getUChar("agcmax", 12);
+    if (settings.micGainDb < -6 || settings.micGainDb > 12) settings.micGainDb = 2;
+    if (settings.agcLevel > 2) settings.agcLevel = 1;
+    if (settings.agcMaxBoostDb != 6 && settings.agcMaxBoostDb != 12 && settings.agcMaxBoostDb != 18)
+        settings.agcMaxBoostDb = 12;
     prefs.getBytes("tgnames", settings.favoriteNames, sizeof(settings.favoriteNames));
     prefs.end();
 

@@ -5,6 +5,7 @@
 #include "app_config.h"
 #include "audio_hw.h"
 #include "dmr_ambe_mapping.h"
+#include "g711.h"
 #include "hal/i2s_audio.h"
 #include "net_rewind.h"
 #include "notice.h"
@@ -18,6 +19,8 @@ constexpr size_t MIC_SAMPLES_16K = 320;   // 20 ms
 constexpr size_t PCM_SAMPLES_8K = 160;    // 20 ms
 
 constexpr uint32_t NOTIFY_START = 1u << 0;
+constexpr uint32_t NOTIFY_MIC_TEST = 1u << 1;
+constexpr uint32_t MIC_TEST_MS = 3000;
 
 // Standard DMR AMBE+2 silence frame, used only to pad the last packet.
 constexpr uint8_t DMR_SILENCE_FRAME[9] = {0xB9, 0xE8, 0x81, 0x48, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -39,6 +42,8 @@ uint8_t s_frameIndex = 0;
 
 // Status (written by the tx task / mic callback, read by the UI).
 volatile bool s_active = false;
+volatile uint8_t s_micTestPhase = 0;      // MicTestPhase
+volatile uint32_t s_micTestPhaseStartMs = 0;
 volatile uint32_t s_startedMs = 0;
 volatile uint32_t s_micPeak = 0;
 volatile uint32_t s_micFrames = 0;
@@ -247,11 +252,69 @@ void runSession(const TxRequest& req)
     xEventGroupClearBits(g_events, EV_TX_ACTIVE);
 }
 
+// Records MIC_TEST_MS of microphone audio (same path and gain as TX,
+// stored as G.711 mu-law) and plays it back on the speaker.
+void runMicTest()
+{
+    const size_t frames = MIC_TEST_MS / 20;
+    uint8_t* rec = static_cast<uint8_t*>(malloc(frames * PCM_SAMPLES_8K));
+    if (!rec) {
+        s_micTestPhase = MIC_TEST_IDLE;
+        noticeError("Mic test: not enough memory");
+        return;
+    }
+    rxAudioFlush();
+    if (!audioHwAcquireForTx(pdMS_TO_TICKS(800))) {
+        free(rec);
+        s_micTestPhase = MIC_TEST_IDLE;
+        noticeError("Mic test: audio busy");
+        return;
+    }
+    s_micPeak = 0;
+    s_micTestPhaseStartMs = millis();
+    s_micTestPhase = MIC_TEST_RECORDING;
+
+    size_t got = 0;
+    if (hal::micStart()) {
+        PcmFrame frame;
+        // Discard the first 100 ms while the PDM filter and DC blocker settle.
+        for (int i = 0; i < 5; ++i) captureFrame(frame, pdMS_TO_TICKS(40));
+        while (got < frames && captureFrame(frame, pdMS_TO_TICKS(40))) {
+            uint8_t* dst = rec + got * PCM_SAMPLES_8K;
+            for (size_t i = 0; i < PCM_SAMPLES_8K; ++i) dst[i] = g711Encode(frame.pcm[i]);
+            ++got;
+        }
+        hal::micStop();
+    } else {
+        noticeError("Mic test: microphone failed");
+    }
+
+    if (got) {
+        s_micTestPhaseStartMs = millis();
+        s_micTestPhase = MIC_TEST_PLAYING;
+        int16_t pcm[PCM_SAMPLES_8K];
+        for (size_t f = 0; f < got; ++f) {
+            const uint8_t* src = rec + f * PCM_SAMPLES_8K;
+            for (size_t i = 0; i < PCM_SAMPLES_8K; ++i) pcm[i] = g711Decode(src[i]);
+            if (!audioHwPlayHeld(pcm, PCM_SAMPLES_8K)) break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(260));   // let the DMA ring drain before releasing
+    }
+    audioHwReleaseFromTx();
+    free(rec);
+    s_micTestPhase = MIC_TEST_IDLE;
+    Serial.printf("[MICTEST] %u frames, peak %lu\n", (unsigned)got, (unsigned long)s_micPeak);
+}
+
 void txVoiceTask(void*)
 {
     for (;;) {
         uint32_t bits = 0;
-        xTaskNotifyWait(0, NOTIFY_START, &bits, portMAX_DELAY);
+        xTaskNotifyWait(0, NOTIFY_START | NOTIFY_MIC_TEST, &bits, portMAX_DELAY);
+        if (bits & NOTIFY_MIC_TEST) {
+            runMicTest();
+            continue;
+        }
         // A press that was already released never opens a call.
         if (!(bits & NOTIFY_START) || !s_pttHeld) continue;
 
@@ -292,6 +355,18 @@ void txVoiceStop()
 }
 
 bool txVoiceActive() { return s_active; }
+
+void txVoiceMicTest()
+{
+    if (s_active || s_micTestPhase != MIC_TEST_IDLE) return;
+    s_micTestPhase = MIC_TEST_RECORDING;   // visible immediately to the UI
+    s_micTestPhaseStartMs = millis();
+    xTaskNotify(s_task, NOTIFY_MIC_TEST, eSetBits);
+}
+
+MicTestPhase txVoiceMicTestPhase() { return (MicTestPhase)s_micTestPhase; }
+uint32_t txVoiceMicTestPhaseMs() { return millis() - s_micTestPhaseStartMs; }
+uint32_t txVoiceMicPeak() { return s_micPeak; }
 
 TxVoiceStatus txVoiceStatus()
 {
