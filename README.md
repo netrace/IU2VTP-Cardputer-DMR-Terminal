@@ -1,5 +1,11 @@
 # IU2VTP Cardputer DMR Terminal
 
+[![Build](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/actions/workflows/build-ptt-feature.yml/badge.svg?branch=main)](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/actions/workflows/build-ptt-feature.yml)
+[![Release](https://img.shields.io/github/v/release/netrace/IU2VTP-Cardputer-DMR-Terminal?label=release)](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/netrace/IU2VTP-Cardputer-DMR-Terminal/total?label=downloads)](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-ESP32--S3%20%7C%20M5Stack%20Cardputer-orange)](#hardware)
+
 A compact **DMR-over-IP RX/TX terminal** for the **M5Stack Cardputer**.
 
 <p align="center">
