@@ -70,7 +70,8 @@ The firmware is split into FreeRTOS tasks (see `src/rtos.h`):
 - `net` (`src/net_rewind.cpp`) owns the UDP socket, the Rewind state machine, both sequence spaces and TX pacing,
 - `rx_audio` (`src/rx_audio.cpp`) owns mbelib state and speaker streaming,
 - `tx_voice` (`src/tx_voice.cpp`) owns the microphone and the blip25 encoder (32 KiB stack),
-- the Arduino loop task runs only the UI.
+- the Arduino loop task runs only the UI,
+- the ESP-IDF httpd task (`src/web_server.cpp`, core 0, priority 2) serves the web page, status JSON and WebSocket audio. The web page is read only: any endpoint that changes settings must require the on-device PIN pairing. Regenerate `src/web_assets.h` with `tools/web/build_web.py` after changing `tools/web/`.
 
 Tasks communicate through queues, task notifications and the `g_events` event group; do not share mutable globals between tasks. `audio_hw` enforces half duplex ownership of the speaker and microphone, which share GPIO43.
 

@@ -14,6 +14,7 @@
 #include "tx_voice.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
+#include "web_server.h"
 #include "wifi_mgr.h"
 
 using namespace ui;
@@ -682,10 +683,13 @@ void renderInfo()
              (unsigned long)ns.txSent, (unsigned long)ns.txErrors,
              txVoiceBackendAvailable() ? "OK" : "missing");
     row(buf);
-    snprintf(buf, sizeof(buf), "Heap %u  min %u", (unsigned)ESP.getFreeHeap(),
-             (unsigned)ESP.getMinFreeHeap());
-    row(buf);
-    snprintf(buf, sizeof(buf), "Uptime %lu s", (unsigned long)(millis() / 1000));
+    if (webServerRunning()) {
+        snprintf(buf, sizeof(buf), "Web %s.local  %u listening", WEB_HOSTNAME,
+                 webClientCount());
+        row(buf);
+    }
+    snprintf(buf, sizeof(buf), "Heap %u  min %u  up %lus", (unsigned)ESP.getFreeHeap(),
+             (unsigned)ESP.getMinFreeHeap(), (unsigned long)(millis() / 1000));
     row(buf);
 }
 

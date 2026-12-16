@@ -10,6 +10,7 @@
 #include "rewind_tx_protocol.h"
 #include "rtos.h"
 #include "rx_audio.h"
+#include "web_server.h"
 
 namespace {
 
@@ -476,12 +477,14 @@ void onCallHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
     const uint32_t dst = get24be(p + 3);
     const uint32_t src = get24be(p + 6);
     const bool priv = (flco & 0x3F) == 3;
+    bool newCall = false;
 
     {
         CallInfoLock lock(pdMS_TO_TICKS(20));
         if (lock.locked()) {
             CallInfo& ci = lock.info();
             const bool sameCall = ci.active && ci.source == src && ci.destination == dst;
+            newCall = !sameCall;
             ci.active = true;
             ci.metadataValid = (src != 0 || dst != 0);
             ci.privateCall = priv;
@@ -499,6 +502,7 @@ void onCallHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
             ci.lastSeq = seq;
         }
     }
+    if (newCall) webPushCallStart();
     lastHeardStart(src, dst, priv, nullptr);
     callsignLookupRequest(src);
     Serial.printf("[CALL/FLC] %s %lu <- %lu\n", priv ? "PRIVATE" : "GROUP",
@@ -514,12 +518,14 @@ void onSuperHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
     char dstCall[12];
     copyRewindCallsign(srcCall, sizeof(srcCall), p + 12);
     copyRewindCallsign(dstCall, sizeof(dstCall), p + 22);
+    bool newCall = false;
 
     {
         CallInfoLock lock(pdMS_TO_TICKS(20));
         if (lock.locked()) {
             CallInfo& ci = lock.info();
             const bool sameCall = ci.active && ci.source == src && ci.destination == dst;
+            newCall = !sameCall;
             ci.active = true;
             ci.metadataValid = (src != 0 || dst != 0);
             ci.privateCall = (sessionType == SESSION_PRIVATE_VOICE);
@@ -537,6 +543,7 @@ void onSuperHeader(const uint8_t* p, uint16_t flags, uint32_t seq)
         }
     }
     // Always look up: the super header has the callsign but no name/location.
+    if (newCall) webPushCallStart();
     lastHeardStart(src, dst, sessionType == SESSION_PRIVATE_VOICE, srcCall);
     callsignLookupRequest(src);
     Serial.printf("[CALL/SUPER] type=%lu %lu(%s) -> %lu(%s)\n",
@@ -552,12 +559,15 @@ void onAudio(const uint8_t* p, uint16_t flags, uint32_t seq)
 
     // Half duplex: no RX playback while the microphone owns the audio path.
     if (!eventSet(EV_TX_ACTIVE)) rxAudioPush(p);
+    // Web listeners get every packet immediately (no speaker prebuffer).
+    webPushAudio(p);
 
     CallInfoLock lock(0);
     if (lock.locked()) {
         // Audio proves activity but carries no IDs: never invent metadata.
         CallInfo& ci = lock.info();
         if (!ci.active) {
+            webPushCallStart();   // a call that starts without a header
             ci.active = true;
             ci.startMs = now;
             ci.packets = 0;

@@ -63,6 +63,8 @@ bool wifiScanRunning() { return false; }
 uint8_t wifiScanCount() { return g_scan.size(); }
 const WifiScanEntry& wifiScanEntry(uint8_t i) { return g_scan[i]; }
 uint32_t wifiConnectElapsedMs() { return 6200; }
+bool webServerRunning() { return true; }
+uint8_t webClientCount() { return 1; }
 std::vector<HeardEntry> g_heard;
 size_t lastHeardSnapshot(HeardEntry* out, size_t max) {
   size_t n = g_heard.size() < max ? g_heard.size() : max;

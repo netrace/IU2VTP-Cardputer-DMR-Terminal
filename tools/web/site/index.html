@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IU2VTP DMR Terminal</title>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #151a20; --line: #262d36; --text: #e8edf2; --dim: #8b96a3;
+    --cyan: #3fd8e8; --green: #3ccf6a; --yellow: #f2d64b; --red: #f0553f; --blue: #3a5bd9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; }
+  .pill { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+          background: var(--line); color: var(--dim); letter-spacing: .04em; }
+  .pill.ready { background: #1d3a27; color: var(--green); }
+  .pill.busy { background: #1c2650; color: #9fb2ff; }
+  .pill.fail { background: #3e1a15; color: var(--red); }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .tg { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .tg .num { font-size: 30px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .tg .name { color: var(--dim); font-size: 16px; }
+  .tg .mode { margin-left: auto; }
+  .mode.group { background: var(--green); color: #06120a; }
+  .mode.private { background: var(--yellow); color: #171300; }
+  .net { color: var(--dim); font-size: 13px; margin-top: 4px; }
+  .talk { min-height: 128px; transition: border-color .2s; }
+  .talk.live { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; }
+  .talk .label { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .talk .call { font-size: 38px; font-weight: 800; letter-spacing: .02em; margin: 2px 0; }
+  .talk .who { font-size: 17px; }
+  .talk .where { color: var(--dim); }
+  .talk .meta { color: var(--dim); font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .idle .call { color: var(--dim); font-size: 26px; font-weight: 600; }
+  .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 12px 20px;
+           background: var(--green); color: #06120a; cursor: pointer; min-width: 140px; }
+  button.stop { background: var(--line); color: var(--text); }
+  .vol { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; color: var(--dim); }
+  input[type=range] { flex: 1; accent-color: var(--green); }
+  .stats { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+  h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .heard { list-style: none; margin: 0; padding: 0; }
+  .heard li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0;
+              border-top: 1px solid var(--line); }
+  .heard li:first-child { border-top: 0; }
+  .heard .c { font-weight: 700; }
+  .heard .n { color: var(--text); font-weight: 400; margin-left: 6px; }
+  .heard .l { color: var(--dim); font-size: 13px; }
+  .heard .r { color: var(--dim); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .heard li.live .c, .heard li.live .r { color: var(--green); }
+  .empty { color: var(--dim); }
+  footer { color: var(--dim); font-size: 12px; text-align: center; padding: 8px 16px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IU2VTP DMR Terminal</h1>
+  <span id="state" class="pill">...</span>
+</header>
+<main>
+  <section class="card">
+    <div class="tg">
+      <span id="tgnum" class="num">--</span>
+      <span id="tgname" class="name"></span>
+      <span id="mode" class="pill mode group">GROUP</span>
+    </div>
+    <div id="net" class="net"></div>
+  </section>
+
+  <section id="talk" class="card talk idle">
+    <div id="talklabel" class="label">Now</div>
+    <div id="call" class="call">Listening</div>
+    <div id="who" class="who"></div>
+    <div id="where" class="where"></div>
+    <div id="talkmeta" class="meta"></div>
+  </section>
+
+  <section class="card">
+    <div class="controls">
+      <button id="listen">Listen</button>
+      <label class="vol">Vol <input id="vol" type="range" min="0" max="100" value="80"></label>
+      <div id="stats" class="stats">Audio is decoded in your browser (AMBE+2, WebAssembly). Tap Listen to start.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Last heard</h2>
+    <ul id="heard" class="heard"><li class="empty">Nobody heard yet</li></ul>
+  </section>
+</main>
+<footer>Caller details from RadioID.net &middot; read only &middot; <span id="ver"></span></footer>
+<script src="app.js"></script>
+</body>
+</html>

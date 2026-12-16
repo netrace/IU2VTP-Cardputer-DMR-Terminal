@@ -38,6 +38,7 @@ It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThi
 **Firmware**
 - FreeRTOS task architecture: network, RX audio, TX voice and UI run independently
 - Own low level drivers for display, keyboard, speaker and microphone: **no M5Stack libraries**
+- Built in web page with in-browser AMBE+2 decoding (WebAssembly) to listen from a phone or PC
 
 ## Screens
 
@@ -55,6 +56,18 @@ It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThi
 </details>
 
 These images are rendered on a PC by `tools/ui_preview/run.sh` with the real firmware UI code and a simulated LCD. All callsigns, names and IDs shown are fictitious.
+
+## Web page: listen from a phone or PC
+
+Open **http://cardputer-dmr.local** (or the IP shown in Settings > System info) from any device on the same Wi-Fi. No app needed.
+
+- **Listen**: the Cardputer forwards the raw DMR AMBE+2 frames over a WebSocket the moment they arrive, and the browser decodes them with the same decoder as the firmware compiled to WebAssembly (DMR deinterleave, mbelib, AGC with the device settings). 3.6 kbit/s per listener, up to 4 listeners, about 150 ms of browser buffer.
+- **Now talking**: callsign, name and location from RadioID.net, talkgroup and duration.
+- **Last heard** list, network and talkgroup, GROUP / PRIVATE mode.
+
+The page is **read only**: it cannot change settings or transmit. Tap Listen once (browsers require a gesture before playing audio).
+
+The page and the decoder live in `tools/web/`; `python3 tools/web/build_web.py` compiles the decoder with clang (wasm32, no Emscripten) and regenerates `src/web_assets.h`, which is committed and checked by CI.
 
 ## Controls
 
@@ -265,6 +278,8 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── settings.*              NVS persistence
 │   ├── tg_directory*           built in talkgroup directory and search
 │   ├── notice.*                on screen messages from any task
+│   ├── web_server.*            web page, status JSON, WebSocket audio
+│   ├── web_assets.h            generated: gzipped page, script, decoder
 │   ├── ui_app.cpp              navigation, keys, actions
 │   ├── ui_screens.cpp          screen rendering
 │   ├── ui_gfx.*                shared chrome, lists, text helpers
@@ -278,7 +293,8 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── audio_agc_test.cpp      host test
 │   ├── tg_directory_test.cpp   host test
 │   ├── gen_tg_directory.py     regenerates the talkgroup directory
-│   └── ui_preview/             renders every screen on a PC
+│   ├── ui_preview/             renders every screen on a PC
+│   └── web/                    web page, WebAssembly decoder, build_web.py
 └── docs/
 ```
 
@@ -305,13 +321,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.4.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.4.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -347,10 +363,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.4.0
+v1.5.0
 ```
 
-v1.4.0 adds the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a "hear yourself" microphone test: 3 seconds go through the AMBE+2 encoder and back through the decoder and AGC, exactly as other stations receive you.
+v1.5.0 adds the web page: listen from a phone or PC browser with the AMBE+2 decoder running in WebAssembly, see who is talking and the last heard list, at http://cardputer-dmr.local.
+
+v1.4.0 added the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a "hear yourself" microphone test: 3 seconds go through the AMBE+2 encoder and back through the decoder and AGC, exactly as other stations receive you.
 
 v1.3.1 showed the PTT destination on the home screen: the talkgroup with a green GROUP tag, or the private contact (number and callsign or service name, e.g. 9990 Parrot) with a yellow PRIVATE tag. It lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
 

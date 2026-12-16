@@ -18,6 +18,7 @@
 #include "settings.h"
 #include "tx_voice.h"
 #include "ui.h"
+#include "web_server.h"
 #include "wifi_mgr.h"
 
 // The loop task now only runs the UI; the heavy AMBE encoder has its own
@@ -132,6 +133,7 @@ void loop()
     const uint32_t now = millis();
     uiService(now);
     settingsService(now);
+    webServerService();
 
     if (now - lastStatsMs >= 10000) {
         lastStatsMs = now;
