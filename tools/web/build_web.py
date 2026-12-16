@@ -11,10 +11,11 @@ The generated header is committed, so a normal firmware build needs neither
 clang nor wasm-ld. Requirements to regenerate: clang and wasm-ld (lld).
 
     python3 tools/web/build_web.py           # rebuild src/web_assets.h
-    python3 tools/web/build_web.py --check   # fail if the header is stale
+    python3 tools/web/build_web.py --check   # verify the header (needs gcc, node)
 """
 
 import gzip
+import re
 import subprocess
 import sys
 import tempfile
@@ -82,15 +83,57 @@ def generate() -> str:
     return "\n".join(parts)
 
 
+def committed_assets() -> dict:
+    """Decompressed contents of the arrays in the committed header."""
+    text = OUT.read_text()
+    out = {}
+    for m in re.finditer(r"static const uint8_t (\w+)\[\d+\] = \{(.*?)\};", text, re.S):
+        data = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(2)))
+        out[m.group(1)] = gzip.decompress(data)
+    return out
+
+
+def check() -> int:
+    """The page and script must match the sources byte for byte. The decoder
+    is checked by behavior: compilers differ in code generation, so the
+    committed WebAssembly must decode exactly like the native build of the
+    current C/C++ sources."""
+    assets = committed_assets()
+    ok = True
+    for name, path in (("WEB_INDEX_HTML", "site/index.html"), ("WEB_APP_JS", "site/app.js")):
+        if assets.get(name) != (WEB / path).read_bytes():
+            print("src/web_assets.h: %s differs from tools/web/%s" % (name, path))
+            ok = False
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        wasm = tmp / "ambe.wasm"
+        wasm.write_bytes(assets["WEB_AMBE_WASM"])
+        objs = []
+        for src in C_SOURCES[:3]:
+            obj = tmp / (src.name + ".host.o")
+            subprocess.run(["gcc", "-O2", "-w", "-I", str(ROOT / "lib/mbelib_classic/src"),
+                            "-c", str(src), "-o", str(obj)], check=True)
+            objs.append(str(obj))
+        exe = tmp / "native_ref"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-w", "-I", str(ROOT / "lib/mbelib_classic/src"),
+                        "-I", str(ROOT / "src"), "-I", str(ROOT / "include"),
+                        str(WEB / "native_ref.cpp"), str(ROOT / "src/dmr_ambe_mapping.cpp"),
+                        str(ROOT / "src/audio_agc.cpp"), *objs, "-lm", "-o", str(exe)], check=True)
+        pcm = tmp / "native.pcm"
+        subprocess.run([str(exe), str(pcm)], check=True)
+        if subprocess.run(["node", str(WEB / "wasm_check.mjs"), str(wasm), str(pcm)]).returncode:
+            ok = False
+    if not ok:
+        print("Run python3 tools/web/build_web.py to regenerate src/web_assets.h")
+        return 1
+    print("src/web_assets.h matches the sources")
+    return 0
+
+
 def main() -> int:
-    text = generate()
     if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text() != text:
-            print("src/web_assets.h is stale: run python3 tools/web/build_web.py")
-            return 1
-        print("src/web_assets.h is up to date")
-        return 0
-    OUT.write_text(text)
+        return check()
+    OUT.write_text(generate())
     print("wrote", OUT)
     return 0
 

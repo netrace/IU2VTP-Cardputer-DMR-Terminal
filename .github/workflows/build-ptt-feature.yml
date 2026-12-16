@@ -64,7 +64,6 @@ jobs:
 
       - name: Web assets are up to date (WebAssembly decoder + page)
         run: |
-          sudo apt-get install -y lld
           python3 tools/web/build_web.py --check
 
       - name: UI preview (real UI code on host)
