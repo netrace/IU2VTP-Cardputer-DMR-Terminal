@@ -15,6 +15,7 @@
 #include "ui_state.h"
 #include "wifi_mgr.h"
 #include "notice.h"
+#include "tg_directory.h"
 
 uint32_t g_fakeMillis = 100000;
 FakeSerial Serial;
@@ -97,7 +98,7 @@ int main() {
   DmrProfile& p = settings.profiles[1];
   p.radioId = 2229999; snprintf(p.password, 48, "x");
   settings.activeProfileIndex = 1; settings.activeTG = 222;
-  favoriteAdd(2222, "Lombardia"); favoriteAdd(91, "Worldwide"); favoriteAdd(222998, "");
+  // Starter favorites from settingsLoad(): 222, 91, 92, 22221 (names from the directory).
   g_ns.state = NetState::SUBSCRIBED; g_ns.talkgroup = 222; g_ns.serverIp = 0x0A0A0A0A;
   g_heard.push_back(heard(2229001, "XX0ABC", "Mario Rossi", "Santa Cristina D Aspromonte, Italy", 40, false));
   g_heard.push_back(heard(2229002, "XX0DEF", "Luca Bianchi", "Verona, Italy", 260, false));
@@ -121,9 +122,9 @@ int main() {
   shot("04_home_tx_private", UiMode::MAIN);
   g_tx.active = false; g_ui.txMode = TxCallMode::GROUP;
 
-  settings.activeTG = 2222;
-  noticePost("TG 2222 added to favorites");
-  shot("05_home_fav_notice", UiMode::MAIN);
+  settings.activeTG = 22251;   // not a favorite: name from the directory
+  noticePost("Tuned TG 22251 Toscana");
+  shot("05_home_directory_name", UiMode::MAIN);
   g_fakeMillis += 5000;
 
   g_ui.menuIndex = 3; shot("06_menu_volume_row", UiMode::MENU);
@@ -131,7 +132,13 @@ int main() {
   g_ui.networkIndex = 1; shot("08_networks", UiMode::NETWORKS);
   g_ui.editProfile = 1; g_ui.editField = 3; shot("09_network_edit", UiMode::NETWORK_EDIT);
   g_ui.tgIndex = 2; shot("10_talkgroups", UiMode::TALKGROUPS);
-  g_ui.tgIndex = 0; shot("11_talkgroups_enter_row", UiMode::TALKGROUPS);
+  g_ui.tgIndex = 1; shot("11_talkgroups_directory_row", UiMode::TALKGROUPS);
+  g_ui.dirQuery[0] = 0; g_ui.dirCount = tgDirectorySearch(g_ui.dirQuery, g_ui.dirResults, TG_DIRECTORY_MAX);
+  g_ui.dirIndex = 3; shot("11b_directory_all", UiMode::TG_DIRECTORY);
+  snprintf(g_ui.dirQuery, sizeof g_ui.dirQuery, "lomb"); g_ui.dirCount = tgDirectorySearch(g_ui.dirQuery, g_ui.dirResults, TG_DIRECTORY_MAX);
+  g_ui.dirIndex = 0; shot("11c_directory_search_name", UiMode::TG_DIRECTORY);
+  snprintf(g_ui.dirQuery, sizeof g_ui.dirQuery, "2222"); g_ui.dirCount = tgDirectorySearch(g_ui.dirQuery, g_ui.dirResults, TG_DIRECTORY_MAX);
+  g_ui.dirIndex = 1; shot("11d_directory_search_number", UiMode::TG_DIRECTORY);
   g_ui.heardIndex = 1; shot("12_last_heard", UiMode::LAST_HEARD);
   g_ui.slider = SliderTarget::VOLUME; shot("13_slider_volume", UiMode::SLIDER);
   g_ui.slider = SliderTarget::BRIGHTNESS; shot("14_slider_brightness", UiMode::SLIDER);

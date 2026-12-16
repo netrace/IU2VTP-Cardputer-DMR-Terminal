@@ -150,15 +150,20 @@ void drawScreenChrome(const char* title, const char* footer1, const char* footer
 
 void drawList(int count, int selected, ListRowFn fn)
 {
+    drawListAt(LIST_Y, LIST_ROWS, count, selected, fn);
+}
+
+void drawListAt(int listY, int listRows, int count, int selected, ListRowFn fn)
+{
     auto& g = gfx();
     if (count <= 0) return;
 
     int first = 0;
-    if (selected >= LIST_ROWS) first = selected - LIST_ROWS + 1;
-    const bool scroll = count > LIST_ROWS;
+    if (selected >= listRows) first = selected - listRows + 1;
+    const bool scroll = count > listRows;
     const int rowW = SCREEN_W - (scroll ? 8 : 4);
 
-    for (int row = 0; row < LIST_ROWS; ++row) {
+    for (int row = 0; row < listRows; ++row) {
         const int idx = first + row;
         if (idx >= count) break;
 
@@ -168,7 +173,7 @@ void drawList(int count, int selected, ListRowFn fn)
         r.color = C_TEXT;
         fn(idx, r);
 
-        const int y = LIST_Y + row * LIST_ROW_H;
+        const int y = listY + row * LIST_ROW_H;
         const bool sel = idx == selected;
         if (sel) g.fillRoundRect(2, y, rowW, LIST_ROW_H - 1, 3, C_SELECT);
 
@@ -179,10 +184,11 @@ void drawList(int count, int selected, ListRowFn fn)
     }
 
     if (scroll) {
-        const int trackH = LIST_ROWS * LIST_ROW_H - 2;
-        const int thumbH = trackH * LIST_ROWS / count;
-        const int thumbY = LIST_Y + (trackH - thumbH) * first / (count - LIST_ROWS);
-        g.fillRect(SCREEN_W - 4, LIST_Y, 2, trackH, C_PANEL);
+        const int trackH = listRows * LIST_ROW_H - 2;
+        int thumbH = trackH * listRows / count;
+        if (thumbH < 4) thumbH = 4;
+        const int thumbY = listY + (trackH - thumbH) * first / (count - listRows);
+        g.fillRect(SCREEN_W - 4, listY, 2, trackH, C_PANEL);
         g.fillRect(SCREEN_W - 4, thumbY, 2, thumbH, C_DIM);
     }
 }

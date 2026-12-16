@@ -10,6 +10,7 @@
 #include "rtos.h"
 #include "rx_audio.h"
 #include "settings.h"
+#include "tg_directory.h"
 #include "tx_voice.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
@@ -140,11 +141,12 @@ void renderMain()
     const int badgeX = SCREEN_W - 4 - textWidth(badge) - 8;
     drawBadge(SCREEN_W - 4, 37, badge, badgeColor);
 
-    const int fav = favoriteFind(settings.activeTG);
-    if (fav >= 0) {
-        text(x, 37, "*", C_SELECT_TEXT);   // favorite marker
-        textFit(x + 8, 41, badgeX - x - 12, settings.favoriteNames[fav], C_DIM);
+    // Favorite marker, then the favorite's label or the directory name.
+    if (favoriteFind(settings.activeTG) >= 0) {
+        text(x, 37, "*", C_SELECT_TEXT);
+        x += 8;
     }
+    textFit(x, 41, badgeX - x - 4, tgDisplayName(settings.activeTG), C_DIM);
 
     // --- who is talking ---------------------------------------------------
     char l1[56] = "", l2[56] = "", l3[56] = "";
@@ -351,8 +353,14 @@ void talkgroupRow(int i, ListRow& r)
         r.color = C_ACCENT;
         return;
     }
-    const uint32_t tg = settings.favoriteTGs[i - 1];
-    const char* name = settings.favoriteNames[i - 1];
+    if (i == 1) {
+        snprintf(r.left, sizeof(r.left), "+ Search directory");
+        snprintf(r.right, sizeof(r.right), "%u TGs", tgDirectoryCount());
+        r.color = C_ACCENT;
+        return;
+    }
+    const uint32_t tg = settings.favoriteTGs[i - 2];
+    const char* name = tgDisplayName(tg);
     const bool current = tg == settings.activeTG;
     snprintf(r.left, sizeof(r.left), "%c TG %-8lu %s", current ? '>' : '*', (unsigned long)tg, name);
     if (current) {
@@ -366,7 +374,52 @@ void renderTalkgroups()
     drawScreenChrome(g_ui.setupFlow ? "3/3  Choose a talkgroup" : "Talkgroups",
                      "ENTER=tune  A=add  R=rename",
                      "E=edit number  D=delete  ESC=back");
-    drawList(settings.favoriteTGCount + 1, g_ui.tgIndex, talkgroupRow);
+    drawList(settings.favoriteTGCount + 2, g_ui.tgIndex, talkgroupRow);
+}
+
+// ------------------------------------------------------------
+// Talkgroup directory with live search
+// ------------------------------------------------------------
+
+void directoryRow(int i, ListRow& r)
+{
+    const uint16_t entry = g_ui.dirResults[i];
+    const uint32_t tg = tgDirectoryId(entry);
+    const bool fav = favoriteFind(tg) >= 0;
+    snprintf(r.left, sizeof(r.left), "%c %-7lu %s", fav ? '*' : ' ', (unsigned long)tg,
+             tgDirectoryNameAt(entry));
+    if (tg == settings.activeTG) {
+        snprintf(r.right, sizeof(r.right), "NOW");
+        r.color = C_OK;
+    }
+}
+
+void renderDirectory()
+{
+    drawScreenChrome("TG directory", "Type to search  ENTER=tune  TAB=fav",
+                     "UP/DN=move  L/R=page  ESC=back");
+    auto& g = gfx();
+
+    // Search box.
+    const int boxY = CONTENT_Y + 2;
+    g.drawRoundRect(3, boxY, SCREEN_W - 6, 14, 3, C_ACCENT);
+    char found[16];
+    snprintf(found, sizeof(found), "%u found", g_ui.dirCount);
+    const int foundW = textWidth(found);
+    if (g_ui.dirQuery[0]) textFit(8, boxY + 3, SCREEN_W - foundW - 24, g_ui.dirQuery, C_TEXT);
+    else text(8, boxY + 3, "name or number...", C_FAINT);
+    if ((millis() / 500) % 2 == 0) {
+        const int cx = 8 + (int)strlen(g_ui.dirQuery) * CHAR_W;
+        if (cx < SCREEN_W - foundW - 16) g.fillRect(cx, boxY + 2, 2, 10, C_TEXT);
+    }
+    textRight(SCREEN_W - 8, boxY + 3, found, C_DIM);
+
+    if (!g_ui.dirCount) {
+        text(8, boxY + 30, "No talkgroup matches", C_WARN);
+        return;
+    }
+    const int listY = boxY + 16;
+    drawListAt(listY, (FOOTER_Y - listY) / LIST_ROW_H, g_ui.dirCount, g_ui.dirIndex, directoryRow);
 }
 
 // ------------------------------------------------------------
@@ -588,6 +641,7 @@ void renderCurrentScreen()
         case UiMode::NETWORKS:     renderNetworks(); break;
         case UiMode::NETWORK_EDIT: renderNetworkEditor(); break;
         case UiMode::TALKGROUPS:   renderTalkgroups(); break;
+        case UiMode::TG_DIRECTORY: renderDirectory(); break;
         case UiMode::LAST_HEARD:   renderLastHeard(); break;
         case UiMode::WIFI_HOME:    renderWifiHome(); break;
         case UiMode::WIFI_SCAN:    renderWifiScan(); break;

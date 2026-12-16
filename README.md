@@ -28,6 +28,7 @@ It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThi
 
 **Interface**
 - One key network and talkgroup pickers, named favorite talkgroups
+- Built in directory of 1852 known talkgroups (BrandMeister / HamThings numbering) with live search by name or number
 - Live caller identity (callsign, name, city, country) from RadioID.net, cached on device
 - Last heard list of the 20 most recent stations
 - Volume with on screen popup, brightness, display rotation, settings menu
@@ -80,10 +81,13 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The
 
 | Screen | Keys |
 |---|---|
-| **Talkgroups** | First row: type any TG number. Then favorites with their names. ENTER tunes, `A` adds (then asks for an optional name), `R` renames, `E` edits the number, `D` deletes. |
+| **Talkgroups** | Row 1: type any TG number. Row 2: search the directory. Then favorites with their names. ENTER tunes, `A` adds (name prefilled from the directory), `R` renames, `E` edits the number, `D` deletes. |
+| **TG directory** | Type part of a name (`lomb`, `ital`, `cisar`) or the start of a number (`222`): the list filters as you type, best matches first. ENTER tunes, TAB adds to favorites, LEFT/RIGHT page. |
 | **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
 | **Settings** (`M`) | Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
+
+Talkgroup names come from the built in directory, so the home screen shows a name for any known TG, not only for favorites; a favorite's own label always wins. New installs start with 222 Italia, 91 World-wide, 92 Europe and 22221 Lombardia as favorites. The directory is generated from the BrandMeister API by `tools/gen_tg_directory.py` and compiled into flash (works offline); run the script again to refresh it.
 
 Private call mode is independent of the current talkgroup: switching TX mode never changes the TG you are listening to.
 
@@ -255,6 +259,7 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── call_info.*             live call, last heard, RadioID lookup task
 │   ├── wifi_mgr.*              non blocking Wi-Fi
 │   ├── settings.*              NVS persistence
+│   ├── tg_directory*           built in talkgroup directory and search
 │   ├── notice.*                on screen messages from any task
 │   ├── ui_app.cpp              navigation, keys, actions
 │   ├── ui_screens.cpp          screen rendering
@@ -267,6 +272,8 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── dmr_mapping_test.cpp    host test
 │   ├── rewind_tx_test.cpp      host test
 │   ├── audio_agc_test.cpp      host test
+│   ├── tg_directory_test.cpp   host test
+│   ├── gen_tg_directory.py     regenerates the talkgroup directory
 │   └── ui_preview/             renders every screen on a PC
 └── docs/
 ```
@@ -294,13 +301,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.2.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.3.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.2.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.3.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -320,6 +327,10 @@ g++ -std=c++17 tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/t3 && /tmp/t3
 ```
 
 ```bash
+g++ -std=c++17 -Itools/ui_preview/mock -Isrc -Iinclude tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/t4 && /tmp/t4
+```
+
+```bash
 tools/ui_preview/run.sh
 ```
 
@@ -332,10 +343,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.2.0
+v1.3.0
 ```
 
-v1.2.0 rebuilds the firmware from scratch:
+v1.3.0 adds the built in talkgroup directory: 1852 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
+
+v1.2.0 rebuilt the firmware from scratch:
 
 - FreeRTOS task architecture and own hardware drivers, with no M5Stack libraries (static RAM 89 KB → 63 KB)
 - redesigned interface: network and talkgroup pickers, named favorites, last heard, volume popup, brightness, settings menu

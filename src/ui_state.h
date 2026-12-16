@@ -5,12 +5,15 @@
 
 #include <Arduino.h>
 
+#include "tg_directory.h"
+
 enum class UiMode : uint8_t {
     MAIN,           // RX / PTT home screen
     MENU,           // settings menu
     NETWORKS,       // DMR server list (pick / add / edit / delete)
     NETWORK_EDIT,   // one server's fields
-    TALKGROUPS,     // direct entry + favorites
+    TALKGROUPS,     // direct entry, directory search, favorites
+    TG_DIRECTORY,   // built in talkgroup directory with live search
     LAST_HEARD,     // recent stations with RadioID name / location
     WIFI_HOME,
     WIFI_SCAN,
@@ -82,7 +85,11 @@ struct UiState {
     uint8_t networkIndex = 0;
     uint8_t editProfile = 0;
     uint8_t editField = 0;
-    uint8_t tgIndex = 0;         // 0 = "enter number" row, then favorites
+    uint8_t tgIndex = 0;         // 0 = enter number, 1 = directory, then favorites
+    char dirQuery[24] = "";
+    uint16_t dirIndex = 0;
+    uint16_t dirCount = 0;
+    uint16_t dirResults[TG_DIRECTORY_MAX];
     uint8_t heardIndex = 0;
     uint8_t wifiIndex = 0;
     SliderTarget slider = SliderTarget::VOLUME;

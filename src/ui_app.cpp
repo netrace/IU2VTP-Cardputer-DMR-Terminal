@@ -11,6 +11,7 @@
 #include "notice.h"
 #include "rtos.h"
 #include "settings.h"
+#include "tg_directory.h"
 #include "tx_voice.h"
 #include "ui.h"
 #include "ui_gfx.h"
@@ -26,6 +27,11 @@ constexpr uint32_t VOLUME_OVERLAY_MS = 1500;
 constexpr int VOLUME_STEP = 5;                  // percent per key press
 constexpr int BRIGHTNESS_MIN = 5;               // percent, never fully dark
 
+// Rows of the Talkgroups screen before the favorites.
+constexpr uint8_t TG_ROW_NUMBER = 0;
+constexpr uint8_t TG_ROW_DIRECTORY = 1;
+constexpr uint8_t TG_ROW_FIRST_FAVORITE = 2;
+
 // ------------------------------------------------------------
 // Keyboard
 // ------------------------------------------------------------
@@ -35,6 +41,7 @@ struct Keys {
     bool enter = false;
     bool del = false;
     bool esc = false;
+    bool tab = false;
     bool up = false;
     bool down = false;
     bool left = false;
@@ -60,6 +67,7 @@ Keys toKeys(const hal::KeyEvent& e)
     k.enter = e.special == hal::KeySpecial::ENTER;
     k.del = e.special == hal::KeySpecial::BACKSPACE;
     k.esc = e.base == '`';
+    k.tab = e.special == hal::KeySpecial::TAB;
     // Arrow keys are ; . , / on the Cardputer. Accept them with or without
     // Fn on navigation screens; text input ignores them unless typed.
     k.up = e.base == ';';
@@ -326,12 +334,13 @@ void commitInput()
 
         case InputTarget::FAVORITE_ADD:
             if (favoriteAdd(number)) {
-                g_ui.tgIndex = settings.favoriteTGCount;   // row of the new favorite
-                // Offer a label right away; ESC keeps it unnamed.
                 const uint8_t idx = settings.favoriteTGCount - 1;
+                g_ui.tgIndex = idx + TG_ROW_FIRST_FAVORITE;   // row of the new favorite
+                // Offer a label right away, prefilled from the directory;
+                // ESC keeps the directory name.
                 navigateBack();
-                beginInput(InputTarget::FAVORITE_ADD_NAME, "Name (optional)", "", false, false,
-                           sizeof(settings.favoriteNames[0]) - 1, idx);
+                beginInput(InputTarget::FAVORITE_ADD_NAME, "Name (optional)", tgDirectoryName(number),
+                           false, false, sizeof(settings.favoriteNames[0]) - 1, idx);
                 return;
             }
             noticeError(!dmrIdValid(number) ? "Invalid talkgroup"
@@ -429,8 +438,22 @@ void openSlider(SliderTarget t)
 void openTalkgroups()
 {
     const int fav = favoriteFind(settings.activeTG);
-    g_ui.tgIndex = fav >= 0 ? (uint8_t)(fav + 1) : 0;
+    g_ui.tgIndex = fav >= 0 ? (uint8_t)(fav + TG_ROW_FIRST_FAVORITE) : TG_ROW_NUMBER;
     navigateTo(UiMode::TALKGROUPS);
+}
+
+void refreshDirectory()
+{
+    g_ui.dirCount = tgDirectorySearch(g_ui.dirQuery, g_ui.dirResults, TG_DIRECTORY_MAX);
+    if (g_ui.dirIndex >= g_ui.dirCount) g_ui.dirIndex = g_ui.dirCount ? g_ui.dirCount - 1 : 0;
+}
+
+void openDirectory()
+{
+    g_ui.dirQuery[0] = 0;
+    g_ui.dirIndex = 0;
+    refreshDirectory();
+    navigateTo(UiMode::TG_DIRECTORY);
 }
 
 void handleMain(const Keys& k)
@@ -609,14 +632,14 @@ void handleNetworkEditor(const Keys& k)
 void handleTalkgroups(const Keys& k)
 {
     const uint8_t n = settings.favoriteTGCount;
-    const uint8_t rows = n + 1;   // row 0: enter a number
+    const uint8_t rows = n + TG_ROW_FIRST_FAVORITE;
     if (k.esc) {
         navigateBack();
         return;
     }
     moveCursor(g_ui.tgIndex, k, rows);
-    const bool onFavorite = g_ui.tgIndex > 0 && g_ui.tgIndex <= n;
-    const uint8_t fav = onFavorite ? g_ui.tgIndex - 1 : 0;
+    const bool onFavorite = g_ui.tgIndex >= TG_ROW_FIRST_FAVORITE;
+    const uint8_t fav = onFavorite ? g_ui.tgIndex - TG_ROW_FIRST_FAVORITE : 0;
 
     if (k.has('a')) {
         if (n >= MAX_FAVORITE_TGS) noticeError("Favorite list full");
@@ -636,18 +659,81 @@ void handleTalkgroups(const Keys& k)
     if (k.has('d') && onFavorite) {
         if (n <= 1) noticeError("Keep at least one favorite");
         else favoriteDelete(fav);
-        if (g_ui.tgIndex > settings.favoriteTGCount) g_ui.tgIndex = settings.favoriteTGCount;
+        const uint8_t last = settings.favoriteTGCount + TG_ROW_FIRST_FAVORITE - 1;
+        if (g_ui.tgIndex > last) g_ui.tgIndex = last;
         return;
     }
     if (!k.enter) return;
 
-    if (!onFavorite) {
+    if (g_ui.tgIndex == TG_ROW_NUMBER) {
         beginNumberInput(InputTarget::TG_DIRECT, "Talkgroup number", 0);
+        return;
+    }
+    if (g_ui.tgIndex == TG_ROW_DIRECTORY) {
+        openDirectory();
         return;
     }
     if (!tuneTalkgroup(settings.favoriteTGs[fav])) return;
     if (g_ui.setupFlow) finishSetupAndListen();
     else resetNavigation(UiMode::MAIN);
+}
+
+void handleDirectory(const Keys& k)
+{
+    if (k.esc) {
+        navigateBack(UiMode::TALKGROUPS);
+        return;
+    }
+    // Arrow keys navigate; every other printable key edits the search.
+    if (k.up && g_ui.dirIndex > 0) --g_ui.dirIndex;
+    if (k.down && g_ui.dirIndex + 1 < g_ui.dirCount) ++g_ui.dirIndex;
+    if (k.left) g_ui.dirIndex = g_ui.dirIndex > 5 ? g_ui.dirIndex - 5 : 0;   // page up
+    if (k.right && g_ui.dirCount) {                                           // page down
+        g_ui.dirIndex += 5;
+        if (g_ui.dirIndex >= g_ui.dirCount) g_ui.dirIndex = g_ui.dirCount - 1;
+    }
+
+    size_t len = strlen(g_ui.dirQuery);
+    bool changed = false;
+    if (k.del && len) {
+        g_ui.dirQuery[--len] = 0;
+        changed = true;
+    }
+    if (!(k.up || k.down || k.left || k.right || k.esc)) {
+        for (uint8_t i = 0; i < k.charCount; ++i) {
+            if (len + 1 >= sizeof(g_ui.dirQuery)) break;
+            g_ui.dirQuery[len++] = k.chars[i];
+            g_ui.dirQuery[len] = 0;
+            changed = true;
+        }
+    }
+    if (changed) {
+        g_ui.dirIndex = 0;
+        refreshDirectory();
+    }
+    if (!g_ui.dirCount) return;
+
+    const uint16_t entry = g_ui.dirResults[g_ui.dirIndex];
+    const uint32_t tg = tgDirectoryId(entry);
+
+    if (k.tab) {
+        char msg[48];
+        if (favoriteFind(tg) >= 0) {
+            snprintf(msg, sizeof(msg), "TG %lu is already a favorite", (unsigned long)tg);
+            noticePost(msg);
+        } else if (favoriteAdd(tg)) {
+            snprintf(msg, sizeof(msg), "Added TG %lu %.18s", (unsigned long)tg, tgDirectoryNameAt(entry));
+            noticePost(msg);
+        } else {
+            noticeError("Favorite list full");
+        }
+        return;
+    }
+    if (k.enter) {
+        if (!tuneTalkgroup(tg)) return;
+        if (g_ui.setupFlow) finishSetupAndListen();
+        else resetNavigation(UiMode::MAIN);
+    }
 }
 
 void handleLastHeard(const Keys& k)
@@ -823,6 +909,7 @@ void dispatchKeys(const Keys& k)
         case UiMode::NETWORKS:     handleNetworks(k); break;
         case UiMode::NETWORK_EDIT: handleNetworkEditor(k); break;
         case UiMode::TALKGROUPS:   handleTalkgroups(k); break;
+        case UiMode::TG_DIRECTORY: handleDirectory(k); break;
         case UiMode::LAST_HEARD:   handleLastHeard(k); break;
         case UiMode::WIFI_HOME:    handleWifiHome(k); break;
         case UiMode::WIFI_SCAN:    handleWifiScan(k); break;

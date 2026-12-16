@@ -16,6 +16,7 @@ on:
       - "tools/rewind_tx_test.cpp"
       - "tools/ui_preview/**"
       - "tools/audio_agc_test.cpp"
+      - "tools/tg_directory_test.cpp"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
   workflow_dispatch:
@@ -53,6 +54,12 @@ jobs:
         run: |
           g++ -std=c++17 -Wall tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/audio_agc_test
           /tmp/audio_agc_test
+
+      - name: Talkgroup directory host test
+        run: |
+          g++ -std=c++17 -Wall -Itools/ui_preview/mock -Isrc -Iinclude \
+            tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/tg_directory_test
+          /tmp/tg_directory_test
 
       - name: UI preview (real UI code on host)
         run: |

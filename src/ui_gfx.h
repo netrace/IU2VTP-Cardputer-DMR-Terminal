@@ -69,6 +69,7 @@ struct ListRow {
 };
 using ListRowFn = void (*)(int index, ListRow& row);
 void drawList(int count, int selected, ListRowFn fn);
+void drawListAt(int y, int rows, int count, int selected, ListRowFn fn);
 
 void drawBar(int x, int y, int w, int h, uint32_t value, uint32_t max, uint16_t color);
 

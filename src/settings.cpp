@@ -32,9 +32,13 @@ void makePresetProfiles()
     ht.enabled = true;
 
     settings.activeProfileIndex = 0;
-    settings.favoriteTGCount = 1;
-    settings.favoriteTGs[0] = 222;
-    snprintf(settings.favoriteNames[0], sizeof(settings.favoriteNames[0]), "Italia");
+    // Starter favorites; names come from the built in TG directory.
+    static const uint32_t STARTER[] = {222, 91, 92, 22221};
+    settings.favoriteTGCount = 0;
+    for (uint32_t tg : STARTER) {
+        settings.favoriteNames[settings.favoriteTGCount][0] = 0;
+        settings.favoriteTGs[settings.favoriteTGCount++] = tg;
+    }
     settings.activeTGIndex = 0;
     settings.activeTG = 222;
 }
