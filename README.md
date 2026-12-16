@@ -364,7 +364,7 @@ v1.2.0 rebuilt the firmware from scratch:
 
 Protocol framing, the DMR AMBE mapping and the stored settings are unchanged: configuration is kept on upgrade.
 
-**Validation status.** Tested live on a Cardputer with real traffic: RX, display, keyboard, Wi-Fi, the Rewind login and **TX with G0 PTT as a private call to the BrandMeister Parrot (9990)**, including transmissions longer than 15 seconds and private call RX of the Parrot reply. The RadioID caller lookup (callsign, name, location) is confirmed on real calls. Group TX uses the same path but has not yet been confirmed on the air.
+**Validation status.** Tested live on a Cardputer with real traffic: RX, display, keyboard, Wi-Fi, the Rewind login and **TX with G0 PTT, both group calls on a talkgroup and private calls** (BrandMeister Parrot 9990), including transmissions longer than 15 seconds and private call RX of the Parrot reply. The RadioID caller lookup (callsign, name, location) is confirmed on real calls.
 
 ## Development
 
