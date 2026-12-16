@@ -1,5 +1,5 @@
 // Host side UI preview: renders every screen with the real UI code and a
-// fake LCD. Built and run by tools/ui_preview/run.sh.
+// fake LCD. All callsigns, names and IDs below are fictitious (XX prefix). Built and run by tools/ui_preview/run.sh.
 
 #include <Arduino.h>
 #include <cstdio>
@@ -99,15 +99,15 @@ int main() {
   settings.activeProfileIndex = 1; settings.activeTG = 222;
   favoriteAdd(2222, "Lombardia"); favoriteAdd(91, "Worldwide"); favoriteAdd(222998, "");
   g_ns.state = NetState::SUBSCRIBED; g_ns.talkgroup = 222; g_ns.serverIp = 0x0A0A0A0A;
-  g_heard.push_back(heard(2222676, "IZ8YGG", "Giuseppe", "Santa Cristina D Aspromonte, Italy", 40, false));
-  g_heard.push_back(heard(2231388, "IU3QEZ", "Marco Bianchi", "Verona, Italy", 260, false));
-  g_heard.push_back(heard(2228575, "IK8ABC", "Antonio Esposito", "Napoli, Italy", 900, false));
-  g_heard.push_back(heard(2220123, "", "", "", 4000, false));
+  g_heard.push_back(heard(2229001, "XX0ABC", "Mario Rossi", "Santa Cristina D Aspromonte, Italy", 40, false));
+  g_heard.push_back(heard(2229002, "XX0DEF", "Luca Bianchi", "Verona, Italy", 260, false));
+  g_heard.push_back(heard(2229003, "XX0GHI", "Anna Esposito", "Napoli, Italy", 900, false));
+  g_heard.push_back(heard(2229004, "", "", "", 4000, false));
 
   shot("01_home_idle_last_heard", UiMode::MAIN);
 
-  g_ci.active = true; g_ci.metadataValid = true; g_ci.source = 2222676; g_ci.destination = 222; g_ci.startMs = g_fakeMillis - 23000;
-  snprintf(g_ci.callsign, 20, "IZ8YGG"); snprintf(g_ci.name, 32, "Giuseppe"); snprintf(g_ci.location, 48, "Santa Cristina D Aspromonte, Italy");
+  g_ci.active = true; g_ci.metadataValid = true; g_ci.source = 2229001; g_ci.destination = 222; g_ci.startMs = g_fakeMillis - 23000;
+  snprintf(g_ci.callsign, 20, "XX0ABC"); snprintf(g_ci.name, 32, "Mario Rossi"); snprintf(g_ci.location, 48, "Santa Cristina D Aspromonte, Italy");
   g_heard[0].active = true;
   shot("02_home_rx_lookup", UiMode::MAIN);
 
@@ -117,7 +117,7 @@ int main() {
 
   g_ci = CallInfo(); g_heard[0].active = false;
   g_tx.active = true; g_tx.startedMs = g_fakeMillis - 7000; g_tx.micPeak = 14000;
-  g_ui.txMode = TxCallMode::PRIVATE; settings.privateId = 2222676;
+  g_ui.txMode = TxCallMode::PRIVATE; settings.privateId = 2229001;
   shot("04_home_tx_private", UiMode::MAIN);
   g_tx.active = false; g_ui.txMode = TxCallMode::GROUP;
 

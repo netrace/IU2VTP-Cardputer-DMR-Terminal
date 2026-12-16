@@ -1,104 +1,69 @@
 # IU2VTP Cardputer DMR Terminal
 
-A compact **DMR-over-IP RX/TX terminal** for the **M5Stack Cardputer / StampS3**.
+A compact **DMR-over-IP RX/TX terminal** for the **M5Stack Cardputer**.
 
 <p align="center">
   <img src="docs/cardputer-dmr-terminal.jpg" alt="IU2VTP Cardputer DMR Terminal running on M5Stack Cardputer" width="800">
 </p>
 
-It connects to compatible Open DMR Terminal Protocol / Rewind servers, authenticates, subscribes to a selected talkgroup, receives and decodes DMR audio, and can transmit live microphone audio with hold-to-talk PTT.
+It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThings and compatible), subscribes to a talkgroup, decodes DMR voice to the built in speaker, shows who is talking with name and location from RadioID.net, and can transmit with hold-to-talk PTT.
+
+<p align="center">
+  <img src="docs/ui_home.png" alt="Home screen while receiving a call" width="720">
+</p>
 
 ## Features
 
-- Open DMR Terminal Protocol / Rewind
-- BrandMeister and HamThings profile templates
-- Group voice RX/TX
-- Private-call TX by DMR ID
-- Physical **G0 / BtnA** hold-to-talk PTT
-- Keyboard **P** fallback PTT
-- **C** toggles GROUP / PRIVATE TX mode
-- **I** edits the private destination DMR ID
-- Favorite talkgroups and direct TG entry
-- Persistent current TG
-- Multiple DMR server profiles
-- On-device Wi-Fi setup
-- Adjustable speaker volume
-- Live caller / destination metadata
-- RadioID.net caller lookup
-- Half-duplex speaker/microphone handling
-- Classic mbelib RX decode
-- Embedded Rust `blip25-vocoder` AMBE+2 TX backend
-- FreeRTOS task architecture (network, RX audio, TX voice and UI run independently)
-- Own bare metal drivers for display, keyboard, speaker and microphone: no M5Stack libraries
-- Flicker free UI: full framebuffer, only changed screen bands are sent to the LCD
-- Non blocking Wi-Fi connect and scan, on screen notices, System info screen
+**Radio**
+- Rewind / Open DMR Terminal Protocol client with automatic reconnection
+- Group voice RX/TX and private call TX by DMR ID
+- Hold-to-talk PTT on **G0 / BtnA**, keyboard **P** as fallback
+- Strictly half duplex, bounded TX time, BUSY / FAILURE / network loss abort TX
 
-## Hardware
+**Audio**
+- Classic mbelib AMBE+2 decoder, optimized to decode a 60 ms packet in about 10 ms
+- Loudness normalization (AGC) with peak limiter: every station at the same level, no clipping
+- Jitter prebuffer and continuous I2S DMA streaming: no gaps, call tails played immediately
+- Embedded Rust `blip25-vocoder` AMBE+2 encoder for TX
 
-- M5Stack Cardputer (original model)
-- StampS3 / ESP32-S3
+**Interface**
+- One key network and talkgroup pickers, named favorite talkgroups
+- Live caller identity (callsign, name, city, country) from RadioID.net, cached on device
+- Last heard list of the 20 most recent stations
+- Volume with on screen popup, brightness, display rotation, settings menu
+- Guided first setup: Wi-Fi, network, talkgroup
+- Flicker free rendering and non blocking Wi-Fi
 
-The **Cardputer ADV** is not supported: it uses a different keyboard (TCA8418 over I2C) and audio codec (ES8311).
+**Firmware**
+- FreeRTOS task architecture: network, RX audio, TX voice and UI run independently
+- Own low level drivers for display, keyboard, speaker and microphone: **no M5Stack libraries**
 
-Built with PlatformIO + the Arduino core (used only for Wi-Fi, NVS and HTTPS). The platform is pinned to `espressif32@7.1.3` (Arduino 2.0.17 / ESP-IDF 4.4): newer cores break the mbedtls headers and the ABI of the prebuilt Rust AMBE archive.
+## Screens
 
-## Build
+<p align="center">
+  <img src="docs/ui_tour.png" alt="Home, talkgroups, last heard and settings screens" width="800">
+</p>
 
-```bash
-pio run -e m5stack-stamps3
-```
+<details>
+<summary>All screens</summary>
 
-To link a prebuilt AMBE archive (as CI does) instead of building the Rust toolchain locally:
+<p align="center">
+  <img src="docs/ui_preview.png" alt="Every UI screen" width="800">
+</p>
 
-```bash
-IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
-```
+</details>
 
-Upload:
+These images are rendered on a PC by `tools/ui_preview/run.sh` with the real firmware UI code and a simulated LCD. All callsigns, names and IDs shown are fictitious.
 
-```bash
-pio run -e m5stack-stamps3 -t upload
-```
+## Controls
 
-The build helper can bootstrap/link the Rust AMBE encoder backend for ESP32-S3.
-
-## First-time setup
-
-```text
-Wi-Fi
-  ↓
-DMR Server
-  ↓
-Talkgroup
-  ↓
-RX / PTT
-```
-
-Default server templates:
-
-### BrandMeister
-
-```text
-2222.master.brandmeister.network
-UDP 54006
-```
-
-### HamThings
-
-```text
-2221.master.hamthings.it
-UDP 54006
-```
-
-These are editable templates, not mandatory services.
-
-## Main controls
+### Home screen
 
 ```text
 N               Choose the DMR network
 T / ENTER       Choose the talkgroup (favorites, or type a number)
 F               Add / remove the current TG from favorites
-H               Last heard: callsign, name and location of recent stations
+H               Last heard
 - / =           Volume down / up (5% steps, on screen popup)
 UP / DOWN       Previous / next favorite TG
 LEFT / RIGHT    Previous / next ready network
@@ -106,173 +71,255 @@ M               Settings menu
 G0 / BtnA       Hold-to-talk PTT
 P               Keyboard fallback PTT
 C               Toggle GROUP / PRIVATE TX
-I               Enter private destination DMR ID
-ESC (`)         Back / cancel
+I               Private call destination DMR ID
 ```
 
-Arrow keys are `;` `.` `,` `/` and work with or without Fn on every navigation screen.
+On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The arrow keys are `;` `.` `,` `/` and work with or without Fn.
 
-- **Talkgroups**: the first row lets you type any TG number; then your favorites, each with an optional name shown on the home screen. ENTER tunes, `A` adds, `R` renames, `E` edits the number, `D` deletes.
-- **Networks**: ENTER connects (or opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes.
-- **Last heard**: the last 20 stations with RadioID.net name and location, time and TG. ENTER on a station sets it as private call destination (you still need PTT to transmit).
-- **Settings** (`M`): Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list.
+### Other screens
 
-Caller identity comes from database.radioid.net and is cached in RAM (32 stations), so frequent stations are not looked up again.
+| Screen | Keys |
+|---|---|
+| **Talkgroups** | First row: type any TG number. Then favorites with their names. ENTER tunes, `A` adds (then asks for an optional name), `R` renames, `E` edits the number, `D` deletes. |
+| **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
+| **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
+| **Settings** (`M`) | Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
 
-![UI preview](docs/ui_preview.png)
+Private call mode is independent of the current talkgroup: switching TX mode never changes the TG you are listening to.
 
-The preview above is rendered on a PC by `tools/ui_preview/run.sh`, using the real firmware UI code and a fake LCD.
-
-Private-call mode is independent of the current group talkgroup: changing TX mode does not alter the active RX/group TG.
-
-## RX audio pipeline
+## First time setup
 
 ```text
-ODTP 0x0920 payload
-→ 3 × 9-byte DMR AMBE+2 frames
-→ rW/rX/rY/rZ deinterleave
-→ classic mbelib
-→ 160 PCM samples/frame
-→ 8 kHz mono
-→ Cardputer speaker
+1/3 Wi-Fi  →  2/3 Network  →  3/3 Talkgroup  →  listening
 ```
 
-Decoded audio goes through a loudness normalization (AGC, `src/audio_agc.cpp`): every call is brought to the same average level (about -22 dBFS), quiet stations are raised up to +12 dB, pauses are not amplified and a peak limiter prevents clipping. mbelib's own fixed x7 gain and hard clip are bypassed by using its float output.
+Network templates (editable, not mandatory):
 
-Each call is prebuffered for about 1 s of jitter protection, then streamed continuously into the I2S DMA ring (2x linear upsampling to 16 kHz, NS4168 amplifier). The end of a call is played immediately, not held until the next call.
+| Network | Host | Port |
+|---|---|---|
+| BrandMeister | `2222.master.brandmeister.network` | 54006 |
+| HamThings | `2221.master.hamthings.it` | 54006 |
 
-The RX path is known-good and should remain isolated from unrelated TX/UI work.
+Each network needs your DMR ID and hotspot password. Settings live in NVS and survive firmware updates.
 
-## TX audio pipeline
+If the screen appears upside down: `M` → **Rotate display**.
 
-```text
-G0 / PTT
-→ Cardputer microphone 16 kHz
-→ 2:1 downsample to 8 kHz / 160 samples
-→ blip25 AMBE+2 encoder
-→ DMR 72-bit rW/rX/rY/rZ interleave
-→ 3 × 9-byte frames
-→ 27-byte ODTP audio payload
-→ Rewind UDP
-```
+## Hardware
 
-TX is half-duplex. Speaker playback is stopped while the microphone owns the shared audio peripheral (speaker word select and microphone clock share GPIO43). The microphone is read directly from the I2S PDM DMA ring by the `tx_voice` task, with DC removal and the same gain as the previous vendor library path.
+- **M5Stack Cardputer**, original model (StampS3, ESP32-S3, 8 MB flash, no PSRAM)
 
-## Verified ODTP TX sequence
+The **Cardputer ADV is not supported**: it has a different keyboard controller (TCA8418 over I2C) and audio codec (ES8311).
 
-The working call flow was validated against live Open DMR Terminal servers:
+| Peripheral | Part | Interface | Pins |
+|---|---|---|---|
+| Display | ST7789V2, 135×240 | SPI3 + DMA, 40 MHz | MOSI 35, SCK 36, CS 37, DC 34, RST 33, BL 38 |
+| Keyboard | 74HC138 matrix, 4×14 keys | GPIO | address 8, 9, 11; columns 13, 15, 3, 4, 5, 6, 7 |
+| PTT button | G0 | GPIO, active low | 0 |
+| Speaker | NS4168 class D | I2S1, 16 kHz | BCK 41, WS 43, DOUT 42 |
+| Microphone | SPM1423 PDM | I2S0 PDM RX, 16 kHz | CLK 43, DATA 46 |
 
-```text
-0x0911  DMR Voice LC Header
-0x0911  DMR Voice LC Header
-0x0920  DMR Audio (27 bytes)
-0x0920  DMR Audio (27 bytes)
-...
-0x0912  DMR Terminator
-```
-
-The 12-byte Voice LC contains the group/private FLCO, destination ID, source DMR ID and RS(12,9) parity with the DMR Voice-LC mask.
-
-A Rewind `0x0928 SUPERHEADER` is useful for RX metadata but is **not** used to start the working TX call path.
-
-## Rewind transport
-
-Packet header:
-
-```text
-"REWIND01"        8 bytes
-type              uint16 little-endian
-flags             uint16 little-endian
-sequence          uint32 little-endian
-payload length    uint16 little-endian
-```
-
-Important types:
-
-```text
-0x0000 KEEPALIVE
-0x0002 CHALLENGE
-0x0003 AUTHENTICATION
-0x0900 CONFIGURATION
-0x0901 SUBSCRIPTION
-0x0902 CANCELLING
-0x0911 DMR HEADER FLC
-0x0912 DMR TERMINATOR
-0x0920 DMR AUDIO
-0x0928 SUPERHEADER
-0x0929 FAILURE
-```
-
-Authentication:
-
-```text
-SHA-256(raw challenge + hotspot password)
-```
-
-## PTT safety / runtime behavior
-
-- hold-to-talk only; no toggle PTT
-- PTT allowed only when the DMR session is ready
-- group TX targets the current TG
-- private TX requires a valid destination DMR ID
-- server/TG switching is blocked during TX
-- BUSY / FAILURE / network loss aborts TX
-- forced abort latches PTT until physical release
-- maximum continuous TX timeout: 3 minutes
-- RX queue is suppressed/reset around TX to keep operation half-duplex
-
-## AMBE+2 encoder
-
-TX uses the MIT-licensed `OpenBLIP25/blip25-vocoder` half-rate 3600×2450 codec through a Rust static library and C ABI.
-
-See [docs/AMBE_ENCODER.md](docs/AMBE_ENCODER.md) for implementation and patent-notice details.
+GPIO 43 is shared by the speaker word select and the microphone clock, which is one more reason the firmware is strictly half duplex.
 
 ## Architecture
 
-```text
-core 0  net       Rewind UDP socket (lwIP), protocol state machine, TX pacing
-core 0  lookup    RadioID HTTPS callsign lookup
-core 1  tx_voice  PDM mic -> blip25 AMBE+2 -> DMR interleave -> net
-core 1  rx_audio  ODTP audio -> deinterleave -> mbelib -> I2S speaker
-core 1  loopTask  UI only: keyboard, PTT, Wi-Fi manager, rendering
+```mermaid
+flowchart LR
+    subgraph core0[Core 0]
+        NET[net task<br/>Rewind UDP, login,<br/>keepalive, TX pacing]
+        LOOK[lookup task<br/>RadioID HTTPS]
+    end
+    subgraph core1[Core 1]
+        RX[rx_audio task<br/>mbelib + AGC]
+        TX[tx_voice task<br/>blip25 encoder]
+        UI[UI loop<br/>keyboard, PTT,<br/>Wi-Fi, rendering]
+    end
+    SRV[(DMR server)] <-->|UDP 54006| NET
+    NET -->|27 byte voice queue| RX
+    RX -->|I2S DMA| SPK[Speaker]
+    MIC[Microphone] -->|I2S PDM DMA| TX
+    TX -->|27 byte voice queue| NET
+    NET -->|call metadata| CI[(call info,<br/>last heard)]
+    LOOK -->|name, location| CI
+    CI --> UI
+    UI -->|commands| NET
+    UI -->|PTT| TX
+    UI -->|SPI DMA| LCD[Display]
 ```
 
-Tasks share no mutable state: they communicate through queues, task notifications and one event group (`src/rtos.h`). The network task owns both Rewind sequence spaces and reconnects by itself after DNS failures, a stuck login or a silent server.
+| Task | Core | Priority | Owns |
+|---|---|---|---|
+| `net` | 0 | 6 | UDP socket (lwIP), Rewind state machine, both sequence spaces, TX packet pacing at 60 ms |
+| `lookup` | 0 | 1 | RadioID.net HTTPS requests, 32 entry identity cache |
+| `tx_voice` | 1 | 5 | microphone, blip25 encoder (32 KB stack), DMR interleave |
+| `rx_audio` | 1 | 4 | mbelib state, AGC, speaker streaming |
+| `loopTask` | 1 | 1 | UI only: keyboard, PTT, Wi-Fi manager, settings, rendering |
+
+Tasks share no mutable state. They communicate through FreeRTOS queues, task notifications and one event group (`src/rtos.h`: Wi-Fi up, session ready, TX active / announced / abort / done). `audio_hw` hands the shared audio hardware to either the speaker or the microphone, never both.
+
+The network task reconnects on its own after a DNS failure, a login that gets no answer, a server that goes silent or a Wi-Fi drop, and it never touches UDP before Wi-Fi is up.
+
+### Display pipeline
+
+Every frame is drawn in full into a 240×135 RGB565 framebuffer in DMA capable RAM, then split into 8 row bands. A hash of each band decides what changed, and only those rows are sent to the panel by SPI DMA straight from the framebuffer, with no copies. A static screen sends nothing; a running RX timer sends 16 of 135 rows.
+
+### RX audio pipeline
+
+```text
+ODTP 0x0920, 27 bytes
+→ 3 × 9 byte DMR AMBE+2 frames
+→ DMR rW/rX/rY/rZ deinterleave
+→ classic mbelib (float output)
+→ AGC: about -22 dBFS per call, up to +12 dB, peak limit -1.4 dBFS
+→ 8 kHz mono, 2x upsampled to 16 kHz
+→ I2S DMA (240 ms ring) → NS4168 speaker
+```
+
+About 1 s of prebuffer is collected at the start of each call to absorb network jitter; when a call ends, its tail is played immediately.
+
+The mbelib synthesizer was optimized for the ESP32-S3, whose FPU has no double precision: every `cos(a·n + b)` is generated by a 32 bit phase accumulator and an interpolated table, the noise source is xorshift, and all math is single precision. A host test against the original decoder gives an SNR of 73 dB, so the audio is the same.
+
+Measured live on a Cardputer during real calls:
+
+| | Before optimization | v1.2.0 |
+|---|---|---|
+| Decode time per 60 ms packet, average | 34 ms | **10 ms** |
+| Decode time, worst case | 56 ms | 28 ms |
+| Audio gaps (underruns) | audible | **0** in 2868 packets |
+| Clipped samples | 17 in 3 minutes | **0** |
+
+### TX audio pipeline
+
+```text
+G0 / P held
+→ PDM microphone, 16 kHz, DC removal
+→ 2:1 to 8 kHz, 160 samples per 20 ms
+→ blip25 AMBE+2 encoder
+→ DMR 72 bit rW/rX/rY/rZ interleave
+→ 3 × 9 byte frames → 27 byte ODTP payload
+→ net task, paced every 60 ms
+```
+
+Verified call setup against live Open DMR Terminal servers:
+
+```text
+0x0911  DMR Voice LC header
+0x0911  DMR Voice LC header
+0x0920  DMR audio (27 bytes)
+...
+0x0912  DMR terminator
+```
+
+The 12 byte Voice LC carries the group (FLCO 0x00) or private (0x03) opcode, 24 bit destination and source IDs and RS(12,9) parity with the Voice LC mask 0x96. The Rewind `0x0928` super header is used for RX metadata only, never to open a TX call.
+
+### PTT safety
+
+- hold to talk only, allowed only when the DMR session is ready and the channel is free
+- group TX goes to the current TG; private TX needs a valid destination ID
+- network and TG changes are blocked while transmitting
+- BUSY, FAILURE, server close or network loss abort TX; an aborted PTT stays latched until released
+- maximum continuous TX: 3 minutes
+
+### Rewind transport
+
+```text
+"REWIND01"        8 bytes
+type              uint16 little endian
+flags             uint16 little endian
+sequence          uint32 little endian
+payload length    uint16 little endian
+```
+
+Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA-256 of challenge + password), `0x0900` configuration, `0x0901` subscription, `0x0902` cancel, `0x0911` voice header, `0x0912` terminator, `0x0920` audio, `0x0928` super header, `0x0929` failure. Routine and realtime packets use separate sequence counters; the realtime one is monotonic for a connection.
 
 ## Project structure
 
 ```text
 .
-├── platformio.ini
-├── codec/blip25_ffi/      Rust AMBE+2 encoder (C ABI)
-├── docs/
-├── include/               protected protocol/mapping headers, app_config.h
-├── lib/mbelib_classic/
-├── scripts/
+├── platformio.ini              pinned platform, no third party libraries
+├── include/                    app_config.h, protected protocol / mapping headers
 ├── src/
-│   ├── hal/               ST7789 LCD, framebuffer + font, keyboard matrix,
-│   │                      G0 button, I2S speaker and PDM microphone
-│   ├── net_rewind.*       network task
-│   ├── rx_audio.*         RX decode task
-│   ├── tx_voice.*         TX encode task
-│   ├── audio_hw.*         half duplex audio ownership
-│   ├── call_info.*        live call metadata + RadioID lookup task
-│   ├── wifi_mgr.*         non blocking Wi-Fi
-│   ├── settings.*         NVS persistence (layout compatible with v1.1.x)
-│   ├── ui_*.{h,cpp}       navigation, input, screens
-│   └── main.cpp
-└── tools/                 host tests and UI preview
+│   ├── main.cpp                boot, task start, stats
+│   ├── rtos.h                  task layout and event group bits
+│   ├── hal/                    low level drivers
+│   │   ├── board.h             Cardputer pin map
+│   │   ├── lcd_st7789.*        ST7789 init, orientation, SPI DMA row push
+│   │   ├── canvas.*            framebuffer, primitives, band diff push
+│   │   ├── font5x7.h           6x8 bitmap font
+│   │   ├── keyboard.*          74HC138 matrix scan, debounce, G0 button
+│   │   └── i2s_audio.*         NS4168 speaker, PDM microphone
+│   ├── net_rewind.*            net task: Rewind client
+│   ├── rx_audio.*              rx_audio task: decode and playback
+│   ├── audio_agc.*             loudness normalization
+│   ├── tx_voice.*              tx_voice task: capture and encode
+│   ├── audio_hw.*              half duplex audio ownership
+│   ├── call_info.*             live call, last heard, RadioID lookup task
+│   ├── wifi_mgr.*              non blocking Wi-Fi
+│   ├── settings.*              NVS persistence
+│   ├── notice.*                on screen messages from any task
+│   ├── ui_app.cpp              navigation, keys, actions
+│   ├── ui_screens.cpp          screen rendering
+│   ├── ui_gfx.*                shared chrome, lists, text helpers
+│   ├── dmr_ambe_mapping.cpp    DMR AMBE interleave (protected)
+│   └── rewind_tx_protocol.cpp  Voice LC and header framing (protected)
+├── lib/mbelib_classic/         mbelib, optimized for the ESP32-S3
+├── codec/blip25_ffi/           Rust AMBE+2 encoder with C ABI
+├── tools/
+│   ├── dmr_mapping_test.cpp    host test
+│   ├── rewind_tx_test.cpp      host test
+│   ├── audio_agc_test.cpp      host test
+│   └── ui_preview/             renders every screen on a PC
+└── docs/
 ```
 
-## Development guidance
+## Build and flash
 
-Read:
+The platform is pinned to `espressif32@7.1.3` (Arduino 2.0.17, ESP-IDF 4.4): newer cores break the mbedtls headers and the ABI of the prebuilt Rust AMBE archive. The Arduino core is used only for Wi-Fi, NVS and HTTPS; there are no other libraries.
 
-- [AGENTS.md](AGENTS.md)
-- [STEERING.md](STEERING.md)
-- [.github/copilot-instructions.md](.github/copilot-instructions.md)
+```bash
+pio run -e m5stack-stamps3
+```
 
-The central rule is now: **preserve the verified RX and TX protocol/audio paths unless a change specifically targets them**.
+```bash
+pio run -e m5stack-stamps3 -t upload
+```
+
+Building the AMBE encoder needs the Xtensa Rust toolchain, which the build script installs with `espup`. To skip it, link the prebuilt archive that CI publishes as the `ambe-rust-esp32s3` artifact:
+
+```bash
+IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
+```
+
+### Flashing a CI build
+
+Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
+
+```bash
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.2.0.bin
+```
+
+### Tests
+
+```bash
+g++ -std=c++17 -Iinclude tools/dmr_mapping_test.cpp src/dmr_ambe_mapping.cpp -o /tmp/t1 && /tmp/t1
+```
+
+```bash
+g++ -std=c++17 -Iinclude tools/rewind_tx_test.cpp src/rewind_tx_protocol.cpp -o /tmp/t2 && /tmp/t2
+```
+
+```bash
+g++ -std=c++17 tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/t3 && /tmp/t3
+```
+
+```bash
+tools/ui_preview/run.sh
+```
+
+CI runs all of them, builds the Rust encoder and the firmware, and uploads the firmware, the encoder archive and the UI preview as artifacts.
+
+## AMBE+2 encoder
+
+TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec through a Rust static library and C ABI. See [docs/AMBE_ENCODER.md](docs/AMBE_ENCODER.md) for implementation and patent notice details.
 
 ## Current release
 
@@ -280,23 +327,31 @@ The central rule is now: **preserve the verified RX and TX protocol/audio paths 
 v1.2.0
 ```
 
-v1.2.0 is a complete rewrite of the firmware structure: FreeRTOS tasks, own hardware drivers with no M5Stack libraries, a new flicker free UI and many UI fixes (notices were never shown, broken back navigation, overlapping text, stale input screens, blocking Wi-Fi). Protocol framing, the DMR AMBE mapping and the NVS settings format are unchanged, and saved configuration is kept on upgrade.
+v1.2.0 rebuilds the firmware from scratch:
 
-**v1.2.0 has been compiled and host tested but not yet validated on a live Cardputer.** The new drivers follow the vendor pin map and init sequences; please report display orientation, audio levels and PTT behavior.
+- FreeRTOS task architecture and own hardware drivers, with no M5Stack libraries (static RAM 89 KB → 63 KB)
+- redesigned interface: network and talkgroup pickers, named favorites, last heard, volume popup, brightness, settings menu
+- caller name and location from RadioID.net with an on device cache
+- realtime capable mbelib decoding, loudness normalization, gap free playback
+- automatic recovery from DNS failures, stuck logins, silent servers and Wi-Fi drops
+- many UI fixes from v1.1.x: notices were never shown, back navigation broke, text overlapped, input screens went stale, Wi-Fi blocked the screen
 
-v1.1.1 was a maintenance release that drains all pending TX audio on PTT release, prevents stale buffered speech from leaking into the next transmission, pads only the final incomplete 27-byte DMR packet with silence, and blocks PTT while RX traffic is active. It includes all v1.1.0 live ODTP RX/TX features.
+Protocol framing, the DMR AMBE mapping and the stored settings are unchanged: configuration is kept on upgrade.
 
-## Status
+**Validation status.** RX, display, keyboard, Wi-Fi and the Rewind login have been tested live on a Cardputer with real traffic. **TX / PTT has not yet been validated on the air with v1.2.0**, and the RadioID lookup is awaiting confirmation on real calls.
 
-Active amateur-radio software project. Test carefully after changes to:
+## Development
 
-- DMR authentication/subscription
+Read [AGENTS.md](AGENTS.md), [STEERING.md](STEERING.md) and [.github/copilot-instructions.md](.github/copilot-instructions.md). The central rule: **preserve the verified RX and TX protocol and audio paths unless a change specifically targets them.**
+
+Test carefully after changes to:
+
+- DMR authentication and subscription
 - RX audio continuity
-- PTT press/release
-- Voice-LC call setup
-- group/private destination handling
+- PTT press and release, Voice LC call setup
+- group and private destination handling
 - network pacing
-- Wi-Fi loss / BUSY / FAILURE aborts
+- Wi-Fi loss, BUSY and FAILURE aborts
 - speaker restoration after TX
 
 ## Author
