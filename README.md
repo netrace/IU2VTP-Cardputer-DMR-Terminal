@@ -65,7 +65,7 @@ Open **http://cardputer-dmr.local** (or the IP shown in Settings > System info) 
 - **Now talking**: callsign, name and location from RadioID.net, talkgroup and duration.
 - **Last heard** list, network and talkgroup, GROUP / PRIVATE mode.
 
-The page is **read only**: it cannot change settings or transmit. Tap Listen once (browsers require a gesture before playing audio).
+The page is **read only**: it cannot change settings or transmit. The phone or PC must be able to reach the Cardputer: some routers isolate Wi-Fi clients from each other or keep IoT and guest networks apart (on a FRITZ!Box: "WLAN devices may communicate with each other"). If the name resolves but the page does not load, check that setting. Tap Listen once (browsers require a gesture before playing audio).
 
 The page and the decoder live in `tools/web/`; `python3 tools/web/build_web.py` compiles the decoder with clang (wasm32, no Emscripten) and regenerates `src/web_assets.h`, which is committed and checked by CI.
 
@@ -385,7 +385,7 @@ v1.2.0 rebuilt the firmware from scratch:
 
 Protocol framing, the DMR AMBE mapping and the stored settings are unchanged: configuration is kept on upgrade.
 
-**Validation status.** Tested live on a Cardputer with real traffic: RX, display, keyboard, Wi-Fi, the Rewind login and **TX with G0 PTT, both group calls on a talkgroup and private calls** (BrandMeister Parrot 9990), including transmissions longer than 15 seconds and private call RX of the Parrot reply. The RadioID caller lookup (callsign, name, location) is confirmed on real calls.
+**Validation status.** Tested live on a Cardputer with real traffic: RX, display, keyboard, Wi-Fi, the Rewind login and **TX with G0 PTT, both group calls on a talkgroup and private calls** (BrandMeister Parrot 9990), including transmissions longer than 15 seconds and private call RX of the Parrot reply. The RadioID caller lookup (callsign, name, location) is confirmed on real calls, and the web page with in-browser audio decoding was tested from a phone on live traffic.
 
 ## Development
 
