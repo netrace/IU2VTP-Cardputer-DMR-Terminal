@@ -4,12 +4,15 @@
 // Open DMR Terminal Protocol. See rtos.h for the task layout.
 
 #include <Arduino.h>
+#include <esp_core_dump.h>
+#include <esp_system.h>
 
 #include "app_config.h"
 #include "audio_hw.h"
 #include "call_info.h"
 #include "dmr_ambe_mapping.h"
 #include "net_rewind.h"
+#include "notice.h"
 #include "rtos.h"
 #include "rx_audio.h"
 #include "settings.h"
@@ -29,6 +32,47 @@ namespace {
 {
     Serial.printf("[STOP] %s\n", why);
     for (;;) delay(1000);
+}
+
+const char* resetReasonText(esp_reset_reason_t r)
+{
+    switch (r) {
+        case ESP_RST_POWERON:   return "power on";
+        case ESP_RST_SW:        return "software restart";
+        case ESP_RST_PANIC:     return "CRASH (panic / exception)";
+        case ESP_RST_INT_WDT:   return "CRASH (interrupt watchdog)";
+        case ESP_RST_TASK_WDT:  return "CRASH (task watchdog)";
+        case ESP_RST_WDT:       return "CRASH (watchdog)";
+        case ESP_RST_BROWNOUT:  return "brownout (low supply voltage)";
+        case ESP_RST_DEEPSLEEP: return "deep sleep wake";
+        case ESP_RST_EXT:       return "external reset";
+        default:                return "unknown";
+    }
+}
+
+// Prints why the device restarted and, after a crash, the core dump summary.
+// Only the summary is printed (task, PC, exception cause, backtrace
+// addresses), never memory contents: RAM holds passwords.
+bool reportPreviousReset()
+{
+    const esp_reset_reason_t reason = esp_reset_reason();
+    const bool crashed = reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT ||
+                         reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT;
+    Serial.printf("[BOOT] reset reason: %s (%d)\n", resetReasonText(reason), (int)reason);
+
+    esp_core_dump_summary_t* sum = (esp_core_dump_summary_t*)malloc(sizeof(esp_core_dump_summary_t));
+    if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
+        Serial.printf("[COREDUMP] task=%s pc=0x%08lx cause=%lu vaddr=0x%08lx elf_sha=%s\n",
+                      sum->exc_task, (unsigned long)sum->exc_pc,
+                      (unsigned long)sum->ex_info.exc_cause, (unsigned long)sum->ex_info.exc_vaddr,
+                      (const char*)sum->app_elf_sha256);
+        Serial.printf("[COREDUMP] backtrace%s:", sum->exc_bt_info.corrupted ? " (corrupted)" : "");
+        for (uint32_t i = 0; i < sum->exc_bt_info.depth; ++i)
+            Serial.printf(" 0x%08lx", (unsigned long)sum->exc_bt_info.bt[i]);
+        Serial.println();
+    }
+    free(sum);
+    return crashed;
 }
 
 void logStats()
@@ -55,6 +99,7 @@ void setup()
     Serial.begin(115200);
     delay(300);
     Serial.printf("\n==== %s v%s ====\n", APP_NAME, APP_VERSION);
+    const bool crashed = reportPreviousReset();
 
     if (!dmrAmbeMappingSelfTest()) halt("DMR AMBE mapping self-test failed");
     Serial.println("[DMR MAP] canonical <-> interleaved self-test OK");
@@ -77,6 +122,7 @@ void setup()
 
     Serial.printf("[BOOT] tasks started, free heap %u\n", (unsigned)ESP.getFreeHeap());
     uiBootRoute();
+    if (crashed) noticeError("Restarted after a crash (see serial log)", 6000);
 }
 
 void loop()

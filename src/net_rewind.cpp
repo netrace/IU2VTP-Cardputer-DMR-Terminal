@@ -821,6 +821,9 @@ void netTask(void*)
             if (s_txAnnounced) {
                 const int32_t due = (int32_t)(s_txNextDueUs - micros());
                 waitUs = due <= 0 ? 0 : (due < 20000 ? (uint32_t)due : 20000);
+                // A packet is due but the encoder has not produced it yet:
+                // poll every 2 ms instead of spinning at 100% on this core.
+                if (waitUs == 0 && uxQueueMessagesWaiting(s_txQueue) == 0) waitUs = 2000;
             }
             fd_set rfds;
             FD_ZERO(&rfds);
