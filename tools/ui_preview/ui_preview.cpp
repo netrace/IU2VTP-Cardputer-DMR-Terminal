@@ -120,7 +120,10 @@ int main() {
   g_tx.active = true; g_tx.startedMs = g_fakeMillis - 7000; g_tx.micPeak = 14000;
   g_ui.txMode = TxCallMode::PRIVATE; settings.privateId = 2229001;
   shot("04_home_tx_private", UiMode::MAIN);
-  g_tx.active = false; g_ui.txMode = TxCallMode::GROUP;
+  g_tx.active = false;
+  settings.privateId = 9990; shot("04b_home_private_parrot", UiMode::MAIN);
+  settings.privateId = 2229002; shot("04c_home_private_contact", UiMode::MAIN);
+  g_ui.txMode = TxCallMode::GROUP;
 
   settings.activeTG = 22251;   // not a favorite: name from the directory
   noticePost("Tuned TG 22251 Toscana");

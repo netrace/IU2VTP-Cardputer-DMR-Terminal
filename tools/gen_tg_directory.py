@@ -27,7 +27,7 @@ MAX_NAME = 28   # characters kept per name (the UI truncates further as needed)
 # (id, name, private): private entries are called with a private call, not
 # subscribed as a group (e.g. the BrandMeister Parrot echo test on 9990).
 OVERRIDES = [
-    (9990, "Parrot (private call)", True),
+    (9990, "Parrot", True),
     (310997, "Parrot US (group)", False),
 ]
 

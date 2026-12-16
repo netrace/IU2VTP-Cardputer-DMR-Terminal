@@ -60,6 +60,26 @@ void drawBadge(int xRight, int y, const char* label, uint16_t color)
     text(xRight - w + 4, y + 3, label, C_BG);
 }
 
+// Name of a private call contact: a known service from the directory
+// (e.g. Parrot), else callsign and name from the last heard list.
+void privateContactName(uint32_t id, char* out, size_t len)
+{
+    out[0] = 0;
+    if (!id) return;
+    const char* service = tgDirectoryName(id);
+    if (service[0]) {
+        snprintf(out, len, "%s", service);
+        return;
+    }
+    HeardEntry list[LAST_HEARD_MAX];
+    const size_t n = lastHeardSnapshot(list, LAST_HEARD_MAX);
+    for (size_t i = 0; i < n; ++i) {
+        if (list[i].id != id) continue;
+        snprintf(out, len, "%s", list[i].callsign[0] ? list[i].callsign : list[i].name);
+        return;
+    }
+}
+
 // Big centered value with a bar, used by the volume popup and the slider.
 void drawLevelPanel(int y, int h, const char* label, uint8_t percent, uint16_t color, bool framed)
 {
@@ -122,31 +142,31 @@ void renderMain()
     textFit(5, CONTENT_Y + 5, SCREEN_W - textWidth(state) - 16, profileName(), C_TEXT);
     textRight(SCREEN_W - 5, CONTENT_Y + 5, state, C_TEXT);
 
-    // --- talkgroup, its favorite name, TX mode ---------------------------
+    // --- PTT destination: talkgroup in GROUP mode, contact in PRIVATE ---
+    const bool privMode = g_ui.txMode == TxCallMode::PRIVATE;
     char line[48];
-    snprintf(line, sizeof(line), "TG %lu", (unsigned long)settings.activeTG);
-    text(5, 36, line, C_ACCENT, 2);
+    char destName[48] = "";
+    if (privMode) {
+        if (settings.privateId) snprintf(line, sizeof(line), "%lu", (unsigned long)settings.privateId);
+        else snprintf(line, sizeof(line), "ID ?");
+        privateContactName(settings.privateId, destName, sizeof(destName));
+    } else {
+        snprintf(line, sizeof(line), "TG %lu", (unsigned long)settings.activeTG);
+        snprintf(destName, sizeof(destName), "%s", tgDisplayName(settings.activeTG));
+    }
+    text(5, 36, line, privMode ? C_SELECT_TEXT : C_ACCENT, 2);
     int x = 5 + textWidth(line, 2) + 6;
 
-    char badge[20];
-    uint16_t badgeColor;
-    if (g_ui.txMode == TxCallMode::PRIVATE) {
-        if (settings.privateId) snprintf(badge, sizeof(badge), "PRIV %lu", (unsigned long)settings.privateId);
-        else snprintf(badge, sizeof(badge), "PRIV ?");
-        badgeColor = C_WARN;
-    } else {
-        snprintf(badge, sizeof(badge), "GROUP");
-        badgeColor = C_OK;
-    }
+    const char* badge = privMode ? "PRIVATE" : "GROUP";
     const int badgeX = SCREEN_W - 4 - textWidth(badge) - 8;
-    drawBadge(SCREEN_W - 4, 37, badge, badgeColor);
+    drawBadge(SCREEN_W - 4, 37, badge, privMode ? C_SELECT_TEXT : C_OK);
 
-    // Favorite marker, then the favorite's label or the directory name.
-    if (favoriteFind(settings.activeTG) >= 0) {
+    // Favorite marker (talkgroups only), then the name.
+    if (!privMode && favoriteFind(settings.activeTG) >= 0) {
         text(x, 37, "*", C_SELECT_TEXT);
         x += 8;
     }
-    textFit(x, 41, badgeX - x - 4, tgDisplayName(settings.activeTG), C_DIM);
+    textFit(x, 41, badgeX - x - 4, destName, C_DIM);
 
     // --- who is talking ---------------------------------------------------
     char l1[56] = "", l2[56] = "", l3[56] = "";
@@ -167,8 +187,13 @@ void renderMain()
         else snprintf(line, sizeof(line), "%lu", (unsigned long)ci.source);
         snprintf(l1, sizeof(l1), "%s", ci.name[0] ? ci.name : "");
         snprintf(l2, sizeof(l2), "%s", ci.location);
-        snprintf(l3, sizeof(l3), "ID %lu%s", (unsigned long)ci.source,
-                 ci.privateCall ? "  PRIVATE CALL" : "");
+        if (ci.privateCall)
+            snprintf(l3, sizeof(l3), "ID %lu  PRIVATE CALL", (unsigned long)ci.source);
+        else if (privMode)   // the TG is hidden in PRIVATE mode: say where audio comes from
+            snprintf(l3, sizeof(l3), "ID %lu  on TG %lu", (unsigned long)ci.source,
+                     (unsigned long)ci.destination);
+        else
+            snprintf(l3, sizeof(l3), "ID %lu", (unsigned long)ci.source);
         if (ci.privateCall) c3 = C_WARN;
     } else if (rxActive) {
         primary = "Receiving...";

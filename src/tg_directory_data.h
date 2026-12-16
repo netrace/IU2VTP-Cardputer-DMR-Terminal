@@ -579,7 +579,7 @@ static const TgDirectoryEntry TG_DIRECTORY[] = {
     {9500, "Collegiate", false},
     {9800, "Cafe Gratis", false},
     {9911, "Emcom US", false},
-    {9990, "Parrot (private call)", true},
+    {9990, "Parrot", true},
     {20201, "Hellenic Tech 1", false},
     {20202, "Hellenic Tech 2", false},
     {20203, "Hellenic Echolink Bridge", false},

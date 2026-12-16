@@ -87,7 +87,7 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
 | **Settings** (`M`) | Networks, Talkgroups, Last heard, Volume, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
 
-**Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot (private call)**. The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
+**Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot** (marked PRIV). The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
 
 Talkgroup names come from the built in directory, so the home screen shows a name for any known TG, not only for favorites; a favorite's own label always wins. New installs start with 222 Italia, 91 World-wide, 92 Europe and 22221 Lombardia as favorites. The directory is generated from the BrandMeister API by `tools/gen_tg_directory.py` and compiled into flash (works offline); run the script again to refresh it.
 
@@ -349,7 +349,7 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 v1.3.1
 ```
 
-v1.3.1 lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
+v1.3.1 shows the PTT destination on the home screen: the talkgroup with a green GROUP tag, or the private contact (number and callsign or service name, e.g. 9990 Parrot) with a yellow PRIVATE tag. It lets private calls start while the listened talkgroup is busy (group calls are still blocked so you never talk over someone on the TG), and fixes a restart during longer transmissions: while transmitting, the network task polled with a zero timeout and kept core 0 busy, so the ESP32 task watchdog reset the device after about 5 seconds of TX. It also raises the microphone gain by 2 dB after the first on air test, and adds crash diagnostics: at boot the serial log shows the reset reason and, after a crash, a core dump summary (task, program counter, backtrace, never memory contents), and the screen shows a notice.
 
 v1.3.0 added the built in talkgroup directory: 1853 known talkgroups with live search by name or number, names shown for any tuned TG, directory names prefilled when adding favorites, and new starter favorites for fresh installs.
 
