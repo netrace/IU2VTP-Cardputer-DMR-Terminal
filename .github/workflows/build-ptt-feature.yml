@@ -15,6 +15,7 @@ on:
       - "tools/dmr_mapping_test.cpp"
       - "tools/rewind_tx_test.cpp"
       - "tools/ui_preview/**"
+      - "tools/audio_agc_test.cpp"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
   workflow_dispatch:
@@ -47,6 +48,11 @@ jobs:
             tools/rewind_tx_test.cpp src/rewind_tx_protocol.cpp \
             -o /tmp/rewind_tx_test
           /tmp/rewind_tx_test
+
+      - name: RX loudness normalization (AGC) host test
+        run: |
+          g++ -std=c++17 -Wall tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/audio_agc_test
+          /tmp/audio_agc_test
 
       - name: UI preview (real UI code on host)
         run: |

@@ -128,6 +128,8 @@ ODTP 0x0920 payload
 → Cardputer speaker
 ```
 
+Decoded audio goes through a loudness normalization (AGC, `src/audio_agc.cpp`): every call is brought to the same average level (about -22 dBFS), quiet stations are raised up to +12 dB, pauses are not amplified and a peak limiter prevents clipping. mbelib's own fixed x7 gain and hard clip are bypassed by using its float output.
+
 Each call is prebuffered for about 1 s of jitter protection, then streamed continuously into the I2S DMA ring (2x linear upsampling to 16 kHz, NS4168 amplifier). The end of a call is played immediately, not held until the next call.
 
 The RX path is known-good and should remain isolated from unrelated TX/UI work.

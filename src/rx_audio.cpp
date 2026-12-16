@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "audio_agc.h"
 #include "audio_hw.h"
 #include "dmr_ambe_mapping.h"
 #include "rtos.h"
@@ -21,7 +22,6 @@ constexpr int PCM_PER_PACKET = 480;        // 60 ms @ 8 kHz
 // Jitter prebuffer before each call starts playing (~1 s). Playback then
 // streams continuously into the I2S DMA ring, paced by the hardware clock.
 constexpr int PREBUFFER_PACKETS = 17;
-constexpr int OUTPUT_DIVISOR = 4;
 // A call is over when no packet arrived for this long: re-arm the prebuffer.
 constexpr uint32_t IDLE_FLUSH_MS = 400;
 
@@ -35,9 +35,9 @@ volatile uint32_t s_decodePackets = 0;
 volatile uint64_t s_decodeUsTotal = 0;
 volatile uint32_t s_decodeUsMax = 0;
 volatile uint32_t s_peak = 0;
-volatile uint32_t s_clips = 0;
 volatile uint32_t s_underruns = 0;
-uint32_t s_playheadMs = 0;   // when the audio written so far runs out
+uint32_t s_playheadMs = 0;
+AudioAgc s_agc = {agc::GAIN_START, 0, 0};   // when the audio written so far runs out
 
 int16_t s_pcm[PCM_PER_PACKET];
 
@@ -60,17 +60,19 @@ void decodePacket(const AudioPacket& pkt, int16_t* pcm480,
         int errs2 = 0;
         char errStr[64] = {0};
 
-        mbe_processAmbe3600x2450Frame(dst160, &errs, &errs2, errStr,
-                                      ambe_fr, ambe_d,
-                                      cur, prev, prevEnhanced, 1);
+        // Float output: taken before mbelib's own x7 scaling and hard clip,
+        // so loudness is set by the AGC without any distortion.
+        float synth[160];
+        mbe_processAmbe3600x2450Framef(synth, &errs, &errs2, errStr,
+                                       ambe_fr, ambe_d,
+                                       cur, prev, prevEnhanced, 1);
+        agcProcess(s_agc, synth, dst160, 160);
 
         uint32_t peak = s_peak;
         for (int i = 0; i < 160; ++i) {
             const int32_t v = dst160[i];
             const uint32_t a = (v < 0) ? (uint32_t)(-v) : (uint32_t)v;
             if (a > peak) peak = a;
-            if (a >= 32700U) ++s_clips;
-            dst160[i] = (int16_t)(v / OUTPUT_DIVISOR);
         }
         s_peak = peak;
         ++s_framesDecoded;
@@ -97,6 +99,7 @@ void rxAudioTask(void*)
             }
             primed = true;
             s_playheadMs = 0;   // new call: the first packet is not a gap
+            agcReset(s_agc);
         }
 
         AudioPacket pkt;
@@ -164,7 +167,9 @@ RxAudioStats rxAudioStats()
     s.decodeAvgUs = n ? (uint32_t)(s_decodeUsTotal / n) : 0;
     s.decodeMaxUs = s_decodeUsMax;
     s.peak = s_peak;
-    s.clips = s_clips;
+    s.clips = s_agc.clipped;
+    s.limited = s_agc.limited;
+    s.agcGainX100 = (uint32_t)(s_agc.gain * 100.0f);
     s.underruns = s_underruns;
     return s;
 }
