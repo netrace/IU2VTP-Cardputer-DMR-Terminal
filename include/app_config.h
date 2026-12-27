@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define IU2VTP_APP_VERSION "1.5.2"
+#define IU2VTP_APP_VERSION "1.6.0"
 
 static constexpr const char* APP_NAME = "IU2VTP Cardputer DMR Terminal";
 static constexpr const char* APP_VERSION = IU2VTP_APP_VERSION;

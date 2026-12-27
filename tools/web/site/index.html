@@ -55,6 +55,35 @@
   .heard .r { color: var(--dim); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
   .heard li.live .c, .heard li.live .r { color: var(--green); }
   .empty { color: var(--dim); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .msg { min-height: 1.2em; font-size: 13px; margin-top: 8px; color: var(--dim); }
+  .msg.err { color: var(--red); }
+  .msg.ok { color: var(--green); }
+  button.ghost { background: var(--line); color: var(--text); }
+  button.small { min-width: 0; padding: 7px 12px; font-size: 13px; }
+  button.danger { background: #3e1a15; color: var(--red); }
+  button.link { background: none; color: var(--dim); min-width: 0; padding: 4px 0; font-weight: 400;
+                text-decoration: underline; }
+  input[type=text], input[type=number], input[type=password] {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 10px; width: 100%; }
+  input:focus { outline: 2px solid var(--cyan); outline-offset: -1px; }
+  #pin { width: 9em; font-size: 22px; letter-spacing: .2em; text-align: center; }
+  .nets { list-style: none; margin: 0 0 12px; padding: 0; }
+  .nets li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 0;
+             border-top: 1px solid var(--line); align-items: center; }
+  .nets li:first-child { border-top: 0; }
+  .nets .t { font-weight: 700; }
+  .nets .d { color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+  .nets .b { display: flex; gap: 6px; grid-row: span 2; }
+  .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; margin-left: 6px;
+         vertical-align: 2px; }
+  .tag.on { background: #1d3a27; color: var(--green); }
+  .tag.inc { background: #3a2c10; color: var(--yellow); }
+  form.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  form.grid label { display: grid; gap: 4px; color: var(--dim); font-size: 13px; }
+  form.grid .wide { grid-column: 1 / -1; }
+  [hidden] { display: none !important; }
   footer { color: var(--dim); font-size: 12px; text-align: center; padding: 8px 16px 24px; }
 </style>
 </head>
@@ -93,8 +122,43 @@
     <h2>Last heard</h2>
     <ul id="heard" class="heard"><li class="empty">Nobody heard yet</li></ul>
   </section>
+
+  <section class="card">
+    <h2>DMR networks</h2>
+    <div id="pairbox">
+      <p class="empty">To change settings, pair this browser: the Cardputer shows a PIN on its display.</p>
+      <div class="row">
+        <button id="pairbtn">Pair with device</button>
+        <span id="pinrow" class="row" hidden>
+          <input id="pin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="PIN">
+          <button id="pinok">Confirm</button>
+        </span>
+      </div>
+      <div id="pairmsg" class="msg"></div>
+    </div>
+    <div id="netbox" hidden>
+      <ul id="nets" class="nets"></ul>
+      <div class="row">
+        <button id="netadd" class="ghost small">Add network</button>
+        <button id="unpair" class="link">Unpair this browser</button>
+      </div>
+      <form id="netform" class="grid" hidden autocomplete="off">
+        <h2 id="formtitle" class="wide" style="margin-top:12px">Network</h2>
+        <label class="wide">Name <input id="f_name" type="text" maxlength="17" required></label>
+        <label class="wide">Server host <input id="f_host" type="text" maxlength="63" spellcheck="false" autocapitalize="off"></label>
+        <label>UDP port <input id="f_port" type="number" min="1" max="65535" value="54006"></label>
+        <label>Your DMR ID <input id="f_id" type="number" min="0" max="16777215"></label>
+        <label class="wide">Hotspot password <input id="f_pass" type="password" maxlength="47" autocomplete="new-password"></label>
+        <div class="row wide">
+          <button id="f_save" type="submit">Save</button>
+          <button id="f_cancel" type="button" class="ghost">Cancel</button>
+        </div>
+      </form>
+      <div id="netmsg" class="msg"></div>
+    </div>
+  </section>
 </main>
-<footer>Caller details from RadioID.net &middot; read only &middot; <span id="ver"></span></footer>
+<footer>Caller details from RadioID.net &middot; settings need pairing with the device &middot; <span id="ver"></span></footer>
 <script src="app.js"></script>
 </body>
 </html>

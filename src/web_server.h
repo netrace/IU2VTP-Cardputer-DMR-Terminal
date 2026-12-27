@@ -1,15 +1,26 @@
 #pragma once
 
-// Read only web page: http://cardputer-dmr.local
+// Web page: http://cardputer-dmr.local
 //
-//   GET /            page (gzip, from flash)
-//   GET /app.js      page logic
-//   GET /ambe.wasm   AMBE+2 decoder compiled to WebAssembly
-//   GET /api/status  JSON: network, talkgroup, current caller, last heard
-//   WS  /ws          raw DMR AMBE packets, decoded in the browser
+//   GET  /            page (gzip, from flash)
+//   GET  /app.js      page logic
+//   GET  /ambe.wasm   AMBE+2 decoder compiled to WebAssembly
+//   GET  /api/status  JSON: network, talkgroup, current caller, last heard
+//   WS   /ws          raw DMR AMBE packets, decoded in the browser
 //
-// Runs in the ESP-IDF httpd task on core 0, below the DMR net task.
-// Nothing here can change settings or transmit.
+// Settings (DMR networks), only for a browser paired with the PIN shown on
+// the device (web_config.h); every call below except pairing needs X-Token:
+//
+//   POST /api/pair/start          show a PIN on the device
+//   POST /api/pair                {"pin"} -> {"token"}
+//   POST /api/unpair
+//   GET  /api/networks            list, passwords never included
+//   POST /api/networks/save       {"index" (-1 = new), "name", "host", "port", "id", "password"}
+//   POST /api/networks/delete     {"index"}
+//   POST /api/networks/activate   {"index"}
+//
+// Runs in the ESP-IDF httpd task on core 0, below the DMR net task. Changes
+// are applied by the UI task. Nothing here can transmit or touch Wi-Fi.
 
 #include <Arduino.h>
 

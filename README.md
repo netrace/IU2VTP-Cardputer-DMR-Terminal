@@ -63,15 +63,18 @@ It connects to Open DMR Terminal Protocol / Rewind servers (BrandMeister, HamThi
 
 These images are rendered on a PC by `tools/ui_preview/run.sh` with the real firmware UI code and a simulated LCD. All callsigns, names and IDs shown are fictitious.
 
-## Web page: listen from a phone or PC
+## Web page: listen and set up networks from a phone or PC
 
 Open **http://cardputer-dmr.local** (or the IP shown in Settings > System info) from any device on the same Wi-Fi. No app needed.
 
 - **Listen**: the Cardputer forwards the raw DMR AMBE+2 frames over a WebSocket the moment they arrive, and the browser decodes them with the same decoder as the firmware compiled to WebAssembly (DMR deinterleave, mbelib, AGC with the device settings). 3.6 kbit/s per listener, up to 4 listeners, about 150 ms of browser buffer.
 - **Now talking**: callsign, name and location from RadioID.net, talkgroup and duration.
 - **Last heard** list, network and talkgroup, GROUP / PRIVATE mode.
+- **DMR networks**: add, edit, delete and select networks (name, server host, port, DMR ID, hotspot password) after pairing the browser with the device.
 
-The page is **read only**: it cannot change settings or transmit. The phone or PC must be able to reach the Cardputer: some routers isolate Wi-Fi clients from each other or keep IoT and guest networks apart (on a FRITZ!Box: "WLAN devices may communicate with each other"). If the name resolves but the page does not load, check that setting. Tap Listen once (browsers require a gesture before playing audio).
+Listening needs nothing. **Changing settings needs pairing**: press *Pair with device* on the page, the Cardputer shows a 6 digit PIN for two minutes (ESC dismisses it), type it in the page. The browser then gets a random session token, kept in that tab and in the device RAM only: a restart, *Unpair this browser* or a new pairing ends it. A PIN allows 3 attempts; after 10 wrong PINs pairing is disabled until the Cardputer restarts. Hotspot passwords are write only: the page never receives them, an empty field keeps the stored one. Changes are applied by the device UI task with the same rules as the keyboard (the active network cannot change while PTT is held). The page cannot transmit and cannot change Wi-Fi settings. The connection is plain HTTP on your local network, so pair only on a network you trust.
+
+The phone or PC must be able to reach the Cardputer: some routers isolate Wi-Fi clients from each other or keep IoT and guest networks apart (on a FRITZ!Box: "WLAN devices may communicate with each other"). If the name resolves but the page does not load, check that setting. Tap Listen once (browsers require a gesture before playing audio).
 
 The page and the decoder live in `tools/web/`; `python3 tools/web/build_web.py` compiles the decoder with clang (wasm32, no Emscripten) and regenerates `src/web_assets.h`, which is committed and checked by CI.
 
@@ -94,7 +97,7 @@ C               Toggle GROUP / PRIVATE TX
 I               Private call destination DMR ID
 ```
 
-On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. The arrow keys are `;` `.` `,` `/` and work with or without Fn.
+On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. In text fields `` ` `` and `~` are ordinary characters (they can be part of a password): cancel with **Fn+`** there. Digit only fields still accept plain `` ` ``. The arrow keys are `;` `.` `,` `/` and work with or without Fn.
 
 ### Other screens
 
@@ -288,7 +291,9 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── settings.*              NVS persistence
 │   ├── tg_directory*           built in talkgroup directory and search
 │   ├── notice.*                on screen messages from any task
-│   ├── web_server.*            web page, status JSON, WebSocket audio
+│   ├── web_server.*            web page, status JSON, WebSocket audio, settings API
+│   ├── web_config.*            PIN pairing, session token, commands to the UI task
+│   ├── mini_json.h             flat JSON reader for the settings API
 │   ├── web_assets.h            generated: gzipped page, script, decoder
 │   ├── ui_app.cpp              navigation, keys, actions
 │   ├── ui_screens.cpp          screen rendering
@@ -302,6 +307,7 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── rewind_tx_test.cpp      host test
 │   ├── audio_agc_test.cpp      host test
 │   ├── tg_directory_test.cpp   host test
+│   ├── web_json_test.cpp       host test (settings API JSON parser)
 │   ├── gen_tg_directory.py     regenerates the talkgroup directory
 │   ├── ui_preview/             renders every screen on a PC
 │   └── web/                    web page, WebAssembly decoder, build_web.py
@@ -331,13 +337,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.2.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.6.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.2_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.6.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -358,6 +364,7 @@ g++ -std=c++17 tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/t3 && /tmp/t3
 
 ```bash
 g++ -std=c++17 -Itools/ui_preview/mock -Isrc -Iinclude tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/t4 && /tmp/t4
+g++ -std=c++17 -Isrc tools/web_json_test.cpp -o /tmp/t5 && /tmp/t5
 ```
 
 ```bash
@@ -373,10 +380,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.5.2
+v1.6.0
 ```
 
-v1.5.2 explains Wi-Fi failures: the notice shows the reason (for example `wrong password?` or `network not found`) and the network list shows each network's security type (WPA2, WPA3, WPA2-Ent, ...).
+v1.6.0 adds DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field.
+
+v1.5.2 explained Wi-Fi failures: the notice shows the reason (for example `wrong password?` or `network not found`) and the network list shows each network's security type (WPA2, WPA3, WPA2-Ent, ...).
 
 v1.5.1 added a TAB shortcut to show or hide the Wi-Fi password during entry.
 

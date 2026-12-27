@@ -5,6 +5,9 @@
 // - /ws (WebSocket): raw DMR AMBE+2 packets straight from the network,
 //   decoded here by the same decoder as the firmware compiled to
 //   WebAssembly (DMR deinterleave, mbelib, AGC).
+// - /api/pair, /api/networks...: DMR network settings, only after pairing
+//   with the PIN shown on the Cardputer. The session token lives in
+//   sessionStorage (this tab) and in the device RAM (until it restarts).
 'use strict';
 
 const $ = (id) => document.getElementById(id);
@@ -190,4 +193,171 @@ function stop() {
 $('listen').onclick = () => (listening ? stop() : start());
 $('vol').oninput = () => { if (gain) gain.gain.value = $('vol').value / 100; };
 
+// ---------------------------------------------------------------- settings
+
+let token = sessionStorage.getItem('dmrToken') || '';
+let nets = [];
+let editing = null;   // index being edited, -1 for a new network
+
+function setToken(t) {
+  token = t;
+  if (t) sessionStorage.setItem('dmrToken', t); else sessionStorage.removeItem('dmrToken');
+  $('pairbox').hidden = !!t;
+  $('netbox').hidden = !t;
+}
+
+function msg(id, text, kind) {
+  $(id).textContent = text || '';
+  $(id).className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+async function api(path, body) {
+  const opt = { method: body === undefined ? 'GET' : 'POST', cache: 'no-store', headers: {} };
+  if (token) opt.headers['X-Token'] = token;
+  if (body !== undefined) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opt);
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (r.status === 401 && token) {
+    setToken('');
+    msg('pairmsg', 'The device forgot this browser (restart or new pairing). Pair again.', 'err');
+  }
+  if (!r.ok || !j.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+
+async function pairStart() {
+  msg('pairmsg', '');
+  try {
+    const j = await api('/api/pair/start', {});
+    $('pinrow').hidden = false;
+    $('pin').value = '';
+    $('pin').focus();
+    msg('pairmsg', `Type the PIN shown on the Cardputer (valid ${j.ttl} s).`);
+  } catch (e) {
+    msg('pairmsg', e.message, 'err');
+  }
+}
+
+async function pairConfirm() {
+  const pin = $('pin').value.replace(/\D/g, '');
+  if (pin.length !== 6) { msg('pairmsg', 'The PIN has 6 digits.', 'err'); return; }
+  try {
+    const j = await api('/api/pair', { pin });
+    $('pinrow').hidden = true;
+    msg('pairmsg', '');
+    setToken(j.token);
+    await loadNets();
+    msg('netmsg', 'Paired.', 'ok');
+  } catch (e) {
+    msg('pairmsg', e.message, 'err');
+  }
+}
+
+function renderNets(st) {
+  $('nets').innerHTML = nets.map((n, i) => `
+    <li>
+      <div class="t">${esc(n.name)}${i === st.active ? '<span class="tag on">ACTIVE</span>' : ''}${n.ready ? '' : '<span class="tag inc">INCOMPLETE</span>'}</div>
+      <div class="b">
+        ${i === st.active || !n.ready ? '' : `<button class="small" data-act="use" data-i="${i}">Use</button>`}
+        <button class="small ghost" data-act="edit" data-i="${i}">Edit</button>
+        ${nets.length > 1 ? `<button class="small danger" data-act="del" data-i="${i}">Delete</button>` : ''}
+      </div>
+      <div class="d">${esc(n.host || 'no host')}:${n.port} &middot; ID ${n.id || '?'} &middot; ${n.hasPassword ? 'password set' : 'no password'}</div>
+    </li>`).join('');
+  $('netadd').hidden = nets.length >= st.max;
+}
+
+async function loadNets() {
+  try {
+    const st = await api('/api/networks');
+    nets = st.list;
+    renderNets(st);
+    if (st.tx) msg('netmsg', 'Transmitting: changes to the active network wait for PTT release.', 'err');
+  } catch (e) {
+    if (token) msg('netmsg', e.message, 'err');
+  }
+}
+
+function openForm(i) {
+  editing = i;
+  const n = i >= 0 ? nets[i] : { name: '', host: '', port: 54006, id: '', hasPassword: false };
+  $('formtitle').textContent = i >= 0 ? 'Edit network' : 'New network';
+  $('f_name').value = n.name;
+  $('f_host').value = n.host;
+  $('f_port').value = n.port || 54006;
+  $('f_id').value = n.id || '';
+  $('f_pass').value = '';
+  $('f_pass').placeholder = n.hasPassword ? 'stored: leave empty to keep it' : '';
+  $('netform').hidden = false;
+  $('f_name').focus();
+}
+
+function closeForm() {
+  editing = null;
+  $('f_pass').value = '';
+  $('netform').hidden = true;
+}
+
+async function saveForm(ev) {
+  ev.preventDefault();
+  const body = {
+    index: editing,
+    name: $('f_name').value.trim(),
+    host: $('f_host').value.trim(),
+    port: Number($('f_port').value),
+    id: Number($('f_id').value || 0),
+  };
+  const pass = $('f_pass').value;
+  if (pass) body.password = pass;   // omitted: the device keeps the stored one
+  try {
+    await api('/api/networks/save', body);
+    closeForm();
+    msg('netmsg', 'Saved on the device.', 'ok');
+  } catch (e) {
+    msg('netmsg', e.message, 'err');
+  }
+  await loadNets();
+}
+
+async function netAction(act, i) {
+  try {
+    if (act === 'edit') { openForm(i); return; }
+    if (act === 'del') {
+      if (!confirm(`Delete network "${nets[i].name}"?`)) return;
+      await api('/api/networks/delete', { index: i });
+      msg('netmsg', 'Deleted.', 'ok');
+    } else if (act === 'use') {
+      await api('/api/networks/activate', { index: i });
+      msg('netmsg', `Connecting to ${nets[i].name}...`, 'ok');
+    }
+    closeForm();
+  } catch (e) {
+    msg('netmsg', e.message, 'err');
+  }
+  await loadNets();
+}
+
+$('pairbtn').onclick = pairStart;
+$('pinok').onclick = pairConfirm;
+$('pin').onkeydown = (ev) => { if (ev.key === 'Enter') pairConfirm(); };
+$('netadd').onclick = () => openForm(-1);
+$('f_cancel').onclick = closeForm;
+$('netform').onsubmit = saveForm;
+$('nets').onclick = (ev) => {
+  const b = ev.target.closest('button[data-act]');
+  if (b) netAction(b.dataset.act, Number(b.dataset.i));
+};
+$('unpair').onclick = async () => {
+  try { await api('/api/unpair', {}); } catch (e) { /* forget locally anyway */ }
+  closeForm();
+  setToken('');
+  msg('pairmsg', 'This browser is no longer paired.');
+};
+
+setToken(token);
+if (token) loadNets();
 poll();

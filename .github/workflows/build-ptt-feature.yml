@@ -17,6 +17,7 @@ on:
       - "tools/ui_preview/**"
       - "tools/audio_agc_test.cpp"
       - "tools/tg_directory_test.cpp"
+      - "tools/web_json_test.cpp"
       - "tools/web/**"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
@@ -61,6 +62,12 @@ jobs:
           g++ -std=c++17 -Wall -Itools/ui_preview/mock -Isrc -Iinclude \
             tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/tg_directory_test
           /tmp/tg_directory_test
+
+      - name: Web settings JSON parser host test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc \
+            tools/web_json_test.cpp -o /tmp/web_json_test
+          /tmp/web_json_test
 
       - name: Web assets are up to date (WebAssembly decoder + page)
         run: |

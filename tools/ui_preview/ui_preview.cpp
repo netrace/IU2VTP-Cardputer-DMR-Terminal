@@ -62,6 +62,10 @@ bool wifiConfigured() { return settings.wifi.ssid[0]; }
 bool wifiScanRunning() { return false; }
 uint8_t wifiScanCount() { return g_scan.size(); }
 const WifiScanEntry& wifiScanEntry(uint8_t i) { return g_scan[i]; }
+bool g_pairPin = false;
+bool webPairPin(char pin[7], uint32_t* msLeft) {
+  if (!g_pairPin) return false;
+  memcpy(pin, "482913", 7); if (msLeft) *msLeft = 97000; return true; }
 const char* wifiAuthText(uint8_t a) {
   static const char* const t[] = {"open", "WEP", "WPA", "WPA2", "WPA/WPA2", "WPA2-Ent", "WPA3", "WPA2/WPA3"};
   return a < 8 ? t[a] : "?"; }
@@ -178,5 +182,8 @@ int main() {
   g_ui.wifiIndex = 1; shot("21_wifi_scan_security", UiMode::WIFI_SCAN);
   g_wifi = false; noticeError("Wi-Fi failed: wrong password?", 5000);
   shot("22_wifi_failed_reason", UiMode::WIFI_HOME);
+  g_wifi = true; g_pairPin = true;
+  shot("23_web_pairing_pin", UiMode::MAIN);
+  g_pairPin = false;
   return 0;
 }

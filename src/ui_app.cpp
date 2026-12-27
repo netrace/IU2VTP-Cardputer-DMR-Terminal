@@ -18,6 +18,7 @@
 #include "ui.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
+#include "web_config.h"
 #include "wifi_mgr.h"
 
 UiState g_ui;
@@ -43,6 +44,7 @@ struct Keys {
     bool enter = false;
     bool del = false;
     bool esc = false;
+    bool fn = false;        // Fn held (Fn+` is the Esc legend on the key)
     bool tab = false;
     bool up = false;
     bool down = false;
@@ -69,6 +71,7 @@ Keys toKeys(const hal::KeyEvent& e)
     k.enter = e.special == hal::KeySpecial::ENTER;
     k.del = e.special == hal::KeySpecial::BACKSPACE;
     k.esc = e.base == '`';
+    k.fn = e.fn;
     k.tab = e.special == hal::KeySpecial::TAB;
     // Arrow keys are ; . , / on the Cardputer. Accept them with or without
     // Fn on navigation screens; text input ignores them unless typed.
@@ -435,7 +438,9 @@ void commitInput()
 void handleTextInput(const Keys& k)
 {
     TextInput& in = g_ui.input;
-    if (k.esc) {
+    // In text fields ` and ~ are characters (they can be part of a Wi-Fi or
+    // hotspot password): only Fn+` cancels. Digit fields keep plain `.
+    if (k.esc && (k.fn || in.numeric)) {
         navigateBack();
         return;
     }
@@ -1002,6 +1007,13 @@ void serviceWifiConnect()
 
 void dispatchKeys(const Keys& k)
 {
+    // ESC dismisses a web pairing PIN shown over any screen.
+    char pin[7];
+    if (k.esc && (k.fn || g_ui.mode != UiMode::TEXT_INPUT) && webPairPin(pin, nullptr)) {
+        webPairCancel();
+        noticePost("Web pairing cancelled");
+        return;
+    }
     switch (g_ui.mode) {
         case UiMode::MAIN:         handleMain(k); break;
         case UiMode::MENU:         handleMenu(k); break;
@@ -1097,6 +1109,76 @@ void uiBootRoute()
     }
 }
 
+// Settings changes from a paired web browser (web_config.h). Applied here,
+// in the UI task that owns the settings, with the same rules as the keys.
+static void leaveStaleNetworkScreens()
+{
+    while (g_ui.mode == UiMode::NETWORK_EDIT ||
+           (g_ui.mode == UiMode::TEXT_INPUT && g_ui.input.target == InputTarget::PROFILE_FIELD))
+        navigateBack(UiMode::NETWORKS);
+    if (g_ui.networkIndex >= settings.profileCount)
+        g_ui.networkIndex = settings.profileCount ? settings.profileCount - 1 : 0;
+}
+
+static void serviceWebCommands()
+{
+    WebCmd cmd;
+    if (!webCmdTake(cmd)) return;
+
+    WebResult res;
+    res.seq = cmd.seq;
+    res.index = cmd.index;
+    const char* err = nullptr;
+    const bool txBusy = txVoiceActive();
+    const int n = settings.profileCount;
+
+    switch (cmd.op) {
+        case WebOp::SAVE_PROFILE: {
+            if (cmd.index >= n) { err = "No such network"; break; }
+            if (cmd.index == settings.activeProfileIndex && txBusy) { err = "Release PTT first"; break; }
+            if (cmd.index < 0) {
+                if (!addProfile()) { err = "Maximum number of networks"; break; }
+                res.index = settings.profileCount - 1;
+            }
+            DmrProfile& p = settings.profiles[res.index];
+            if (cmd.keepPassword) memcpy(cmd.profile.password, p.password, sizeof(p.password));
+            p = cmd.profile;
+            settingsSave();
+            if (res.index == settings.activeProfileIndex) applyActiveProfile();
+            noticePost("Network saved from web");
+            break;
+        }
+        case WebOp::DELETE_PROFILE: {
+            if (cmd.index < 0 || cmd.index >= n) { err = "No such network"; break; }
+            if (n <= 1) { err = "Keep at least one network"; break; }
+            const bool wasActive = cmd.index == settings.activeProfileIndex;
+            if (wasActive && txBusy) { err = "Release PTT first"; break; }
+            deleteProfileAt(cmd.index);
+            if (wasActive) applyActiveProfile();
+            noticePost("Network deleted from web");
+            break;
+        }
+        case WebOp::ACTIVATE_PROFILE: {
+            if (cmd.index < 0 || cmd.index >= n) { err = "No such network"; break; }
+            if (!profileReady(cmd.index)) { err = "Fill in host, DMR ID, password"; break; }
+            if (txBusy) { err = "Release PTT first"; break; }
+            if (cmd.index != settings.activeProfileIndex) {
+                settings.activeProfileIndex = cmd.index;
+                settingsSave();
+                applyActiveProfile();
+            }
+            noticePost("Network selected from web");
+            break;
+        }
+    }
+    memset(cmd.profile.password, 0, sizeof(cmd.profile.password));
+
+    res.ok = err == nullptr;
+    if (err) snprintf(res.error, sizeof(res.error), "%s", err);
+    else leaveStaleNetworkScreens();
+    webCmdDone(res);
+}
+
 void uiService(uint32_t nowMs)
 {
     static uint32_t lastFrameMs = 0;
@@ -1117,6 +1199,7 @@ void uiService(uint32_t nowMs)
                              g_ui.input.target == InputTarget::WIFI_PASSWORD);
     wifiMgrService(nowMs, !wifiUiBusy);
     serviceWifiConnect();
+    serviceWebCommands();
     callInfoExpire(nowMs);
 
     // Render at most 20 fps; unchanged bands are not pushed at all.

@@ -14,6 +14,7 @@
 #include "tx_voice.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
+#include "web_config.h"
 #include "web_server.h"
 #include "wifi_mgr.h"
 
@@ -699,7 +700,7 @@ void renderTextInput()
 {
     const TextInput& in = g_ui.input;
     drawScreenChrome(in.title, in.numeric ? "Digits only  ENTER=OK" : "ENTER=OK",
-                     "DEL=delete  ESC=cancel");
+                     in.numeric ? "DEL=delete  ESC=cancel" : "DEL=delete  FN+ESC=cancel");
     auto& g = gfx();
 
     const int boxY = 44;
@@ -735,10 +736,31 @@ void renderTextInput()
     if (in.target == InputTarget::PROFILE_FIELD && in.secret)
         text(6, boxY + 32, "Empty keeps current", C_FAINT);
     if (in.target == InputTarget::FAVORITE_ADD_NAME)
-        text(6, boxY + 32, "ESC = no name", C_FAINT);
+        text(6, boxY + 32, "FN+ESC = no name", C_FAINT);
 }
 
 } // namespace
+
+// PIN requested by a browser (web_config.h), drawn over any screen.
+static void drawWebPairing()
+{
+    char pin[7];
+    uint32_t msLeft = 0;
+    if (!webPairPin(pin, &msLeft)) return;
+    auto& g = gfx();
+    const int x = 20, y = 24, w = SCREEN_W - 40, h = 84;
+    g.fillRoundRect(x, y, w, h, 5, C_PANEL);
+    g.drawRoundRect(x, y, w, h, 5, C_ACCENT);
+    text(x + 10, y + 8, "Web pairing PIN", C_ACCENT);
+    char spaced[8];
+    snprintf(spaced, sizeof(spaced), "%.3s %.3s", pin, pin + 3);
+    text(x + (w - 7 * CHAR_W * 3) / 2, y + 26, spaced, C_TEXT, 3);
+    char buf[40];
+    snprintf(buf, sizeof(buf), "Type it in the browser  %lus", (unsigned long)((msLeft + 999) / 1000));
+    text(x + 10, y + 56, buf, C_DIM);
+    text(x + 10, y + 68, "ESC = cancel", C_FAINT);
+    memset(pin, 0, sizeof(pin));
+}
 
 void renderCurrentScreen()
 {
@@ -758,4 +780,5 @@ void renderCurrentScreen()
         case UiMode::SYSTEM_INFO:  renderInfo(); break;
         case UiMode::TEXT_INPUT:   renderTextInput(); break;
     }
+    drawWebPairing();
 }
