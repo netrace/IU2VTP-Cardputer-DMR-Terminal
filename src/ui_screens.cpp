@@ -604,7 +604,9 @@ void wifiRow(int i, ListRow& r)
 {
     const WifiScanEntry& e = wifiScanEntry(i);
     snprintf(r.left, sizeof(r.left), "%s %s", e.open ? " " : "*", e.ssid);
-    snprintf(r.right, sizeof(r.right), "%d", e.rssi);
+    // Security type next to the signal, so unsupported networks (WEP, WPA
+    // only, Enterprise) are recognizable before typing a password.
+    snprintf(r.right, sizeof(r.right), "%s %d", wifiAuthText(e.auth), e.rssi);
 }
 
 void renderWifiScan()

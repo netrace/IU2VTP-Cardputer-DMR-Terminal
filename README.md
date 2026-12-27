@@ -117,6 +117,8 @@ Private call mode is independent of the current talkgroup: switching TX mode nev
 
 Press **TAB** while typing a Wi-Fi password to show or hide it. Each new entry starts masked. Saved passwords are never displayed.
 
+The network list shows each network's security next to the signal. Supported: WPA2 Personal, WPA2/WPA3, WPA3 Personal (SAE), WPA/WPA2 and open networks, on 2.4 GHz only. Not supported: WEP, WPA only (TKIP), Enterprise (802.1X, user + password, e.g. eduroam) and 5 GHz only networks. If a connection fails, the notice says why: `network not found`, `wrong password?`, `auth rejected`, `assoc rejected`, `signal lost` or `timeout`; the serial log prints the driver reason code.
+
 ```text
 1/3 Wi-Fi  →  2/3 Network  →  3/3 Talkgroup  →  listening
 ```
@@ -329,13 +331,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.1.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.2.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.1_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.2_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -371,10 +373,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.5.1
+v1.5.2
 ```
 
-v1.5.1 adds a TAB shortcut to show or hide the Wi-Fi password during entry.
+v1.5.2 explains Wi-Fi failures: the notice shows the reason (for example `wrong password?` or `network not found`) and the network list shows each network's security type (WPA2, WPA3, WPA2-Ent, ...).
+
+v1.5.1 added a TAB shortcut to show or hide the Wi-Fi password during entry.
 
 v1.5.0 added the web page: listen from a phone or PC browser with the AMBE+2 decoder running in WebAssembly, see who is talking and the last heard list, at http://cardputer-dmr.local.
 

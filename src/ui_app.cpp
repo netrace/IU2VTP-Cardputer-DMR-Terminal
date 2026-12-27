@@ -993,7 +993,9 @@ void serviceWifiConnect()
     if (phase == WifiConnectPhase::CONNECTED) {
         routeAfterWifiConnected();
     } else if (phase == WifiConnectPhase::FAILED) {
-        noticeError("Wi-Fi connection failed");
+        char msg[48];
+        snprintf(msg, sizeof(msg), "Wi-Fi failed: %s", wifiFailReasonText());
+        noticeError(msg, 5000);
         navigateBack(UiMode::WIFI_HOME);
     }
 }

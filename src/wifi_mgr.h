@@ -14,6 +14,7 @@ struct WifiScanEntry {
     char ssid[33];
     int8_t rssi;
     bool open;
+    uint8_t auth;   // wifi_auth_mode_t
 };
 
 void wifiMgrBegin();
@@ -29,6 +30,12 @@ WifiConnectPhase wifiConnectPhase();
 uint32_t wifiConnectElapsedMs();
 void wifiConnectCancel();
 void wifiForget();
+
+// Why the last attempt failed: raw driver reason code (0 = none / timeout)
+// and a short en-US description for the UI. Never includes credentials.
+uint8_t wifiLastFailReason();
+const char* wifiFailReasonText();
+const char* wifiAuthText(uint8_t auth);   // wifi_auth_mode_t -> "WPA2", ...
 
 void wifiScanStart();
 bool wifiScanRunning();
