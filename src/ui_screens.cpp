@@ -705,7 +705,8 @@ void renderTextInput()
 
     char shown[sizeof(in.buffer)];
     const size_t len = strlen(in.buffer);
-    if (in.secret) {
+    const bool wifiPassword = in.target == InputTarget::WIFI_PASSWORD;
+    if (in.secret && !(wifiPassword && in.showWifiPassword)) {
         memset(shown, '*', len);
         shown[len] = 0;
     } else {
@@ -727,6 +728,8 @@ void renderTextInput()
     char count[16];
     snprintf(count, sizeof(count), "%u/%u", (unsigned)len, (unsigned)in.maxLen);
     textRight(SCREEN_W - 6, boxY + 32, count, C_FAINT);
+    if (wifiPassword)
+        text(6, boxY + 32, in.showWifiPassword ? "TAB=hide password" : "TAB=show password", C_ACCENT);
     if (in.target == InputTarget::PROFILE_FIELD && in.secret)
         text(6, boxY + 32, "Empty keeps current", C_FAINT);
     if (in.target == InputTarget::FAVORITE_ADD_NAME)

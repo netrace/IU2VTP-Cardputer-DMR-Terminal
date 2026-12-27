@@ -162,5 +162,13 @@ int main() {
   g_ns.state = NetState::WAIT_CHALLENGE; snprintf(g_ns.error, 28, "Login rejected"); g_heard.clear();
   shot("17_home_login_error", UiMode::MAIN);
   g_ui.setupFlow = true; g_ui.tgIndex = 1; shot("18_setup_talkgroup", UiMode::TALKGROUPS);
+  g_ui.input = TextInput();
+  g_ui.input.target = InputTarget::WIFI_PASSWORD;
+  g_ui.input.secret = true;
+  snprintf(g_ui.input.title, 24, "Wi-Fi password");
+  snprintf(g_ui.input.buffer, 65, "Sample text 123!");
+  shot("19_wifi_masked", UiMode::TEXT_INPUT);
+  g_ui.input.showWifiPassword = true;
+  shot("20_wifi_visible", UiMode::TEXT_INPUT);
   return 0;
 }

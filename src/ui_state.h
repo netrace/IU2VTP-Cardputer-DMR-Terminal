@@ -82,6 +82,7 @@ struct TextInput {
     uint8_t maxLen = 64;
     bool numeric = false;
     bool secret = false;
+    bool showWifiPassword = false;
 };
 
 struct UiState {

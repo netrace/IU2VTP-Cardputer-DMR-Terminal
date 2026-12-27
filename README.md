@@ -115,6 +115,8 @@ Private call mode is independent of the current talkgroup: switching TX mode nev
 
 ## First time setup
 
+Press **TAB** while typing a Wi-Fi password to show or hide it. Each new entry starts masked. Saved passwords are never displayed.
+
 ```text
 1/3 Wi-Fi  →  2/3 Network  →  3/3 Talkgroup  →  listening
 ```
@@ -327,13 +329,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.5.1.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.5.1_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -369,10 +371,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.5.0
+v1.5.1
 ```
 
-v1.5.0 adds the web page: listen from a phone or PC browser with the AMBE+2 decoder running in WebAssembly, see who is talking and the last heard list, at http://cardputer-dmr.local.
+v1.5.1 adds a TAB shortcut to show or hide the Wi-Fi password during entry.
+
+v1.5.0 added the web page: listen from a phone or PC browser with the AMBE+2 decoder running in WebAssembly, see who is talking and the last heard list, at http://cardputer-dmr.local.
 
 v1.4.0 added the Audio settings: microphone gain, RX auto level (AGC) on/off with loudness and maximum boost, and a "hear yourself" microphone test: 3 seconds go through the AMBE+2 encoder and back through the decoder and AGC, exactly as other stations receive you.
 
