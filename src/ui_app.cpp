@@ -443,6 +443,10 @@ void handleTextInput(const Keys& k)
         commitInput();
         return;
     }
+    if (k.tab && in.target == InputTarget::WIFI_PASSWORD) {
+        in.showWifiPassword = !in.showWifiPassword;
+        return;
+    }
     size_t len = strlen(in.buffer);
     if (k.del && len) in.buffer[--len] = 0;
 
