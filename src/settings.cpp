@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "time_util.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -92,7 +93,7 @@ void settingsMarkDirty()
 
 void settingsService(uint32_t nowMs)
 {
-    if (s_dirty && nowMs - s_dirtySinceMs >= SAVE_DEBOUNCE_MS)
+    if (s_dirty && elapsedMs(nowMs, s_dirtySinceMs) >= SAVE_DEBOUNCE_MS)
         settingsSave();
 }
 

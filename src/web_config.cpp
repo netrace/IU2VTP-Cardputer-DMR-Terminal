@@ -5,6 +5,7 @@
 
 #include "notice.h"
 #include "rtos.h"
+#include "time_util.h"
 
 namespace {
 
@@ -40,7 +41,7 @@ bool sameSecret(const char* a, const char* b, size_t len)
 
 bool pinExpiredLocked(uint32_t now)
 {
-    return !s_pin[0] || now - s_pinStartMs >= WEB_PIN_TTL_MS;
+    return !s_pin[0] || elapsedMs(now, s_pinStartMs) >= WEB_PIN_TTL_MS;
 }
 
 } // namespace
@@ -65,7 +66,7 @@ PairStart webPairStart()
     taskENTER_CRITICAL(&s_lock);
     if (s_failures >= WEB_PIN_MAX_FAILURES) {
         r = PairStart::LOCKED;
-    } else if (s_everStarted && now - s_lastStartMs < WEB_PIN_COOLDOWN_MS) {
+    } else if (s_everStarted && elapsedMs(now, s_lastStartMs) < WEB_PIN_COOLDOWN_MS) {
         r = PairStart::COOLDOWN;
     } else {
         memcpy(s_pin, pin, sizeof(s_pin));
@@ -169,7 +170,7 @@ bool webPairPin(char pin[7], uint32_t* msLeft)
     active = !pinExpiredLocked(now);
     if (active) {
         memcpy(pin, s_pin, 7);
-        if (msLeft) *msLeft = WEB_PIN_TTL_MS - (now - s_pinStartMs);
+        if (msLeft) *msLeft = WEB_PIN_TTL_MS - elapsedMs(now, s_pinStartMs);
     } else {
         s_pin[0] = 0;
     }

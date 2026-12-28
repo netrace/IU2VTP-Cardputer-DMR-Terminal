@@ -5,6 +5,7 @@
 
 #include "rtos.h"
 #include "settings.h"
+#include "time_util.h"
 
 namespace {
 
@@ -119,7 +120,7 @@ void wifiConnectSaved()
 }
 
 WifiConnectPhase wifiConnectPhase() { return s_phase; }
-uint32_t wifiConnectElapsedMs() { return millis() - s_connectStartMs; }
+uint32_t wifiConnectElapsedMs() { return elapsedMs(millis(), s_connectStartMs); }
 
 void wifiConnectCancel()
 {
@@ -204,7 +205,7 @@ void wifiMgrService(uint32_t nowMs, bool allowAutoReconnect)
             Serial.printf("[WIFI] OK IP=%s RSSI=%d\n",
                           WiFi.localIP().toString().c_str(), WiFi.RSSI());
             s_phase = WifiConnectPhase::CONNECTED;
-        } else if (nowMs - s_connectStartMs >= WIFI_CONNECT_TIMEOUT_MS) {
+        } else if (elapsedMs(nowMs, s_connectStartMs) >= WIFI_CONNECT_TIMEOUT_MS) {
             Serial.printf("[WIFI] connection failed: reason %u (%s)\n", (unsigned)s_lastReason,
                           wifiFailReasonText());
             WiFi.disconnect(false, false);
@@ -215,7 +216,7 @@ void wifiMgrService(uint32_t nowMs, bool allowAutoReconnect)
 
     // Gentle background reconnect, never while the user is choosing a network.
     if (!up && allowAutoReconnect && wifiConfigured() &&
-        nowMs - s_lastReconnectMs >= WIFI_RECONNECT_INTERVAL_MS) {
+        elapsedMs(nowMs, s_lastReconnectMs) >= WIFI_RECONNECT_INTERVAL_MS) {
         s_lastReconnectMs = nowMs;
         Serial.println(s_everConnected ? "[WIFI] link lost, reconnecting"
                                        : "[WIFI] retrying saved network");

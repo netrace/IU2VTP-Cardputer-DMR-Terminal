@@ -383,7 +383,7 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 v1.6.0
 ```
 
-v1.6.0 adds DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field.
+v1.6.0 adds DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field. And it fixes Wi-Fi connections that failed at once with "timeout" when started from the Wi-Fi menu (they only worked after a restart).
 
 v1.5.2 explained Wi-Fi failures: the notice shows the reason (for example `wrong password?` or `network not found`) and the network list shows each network's security type (WPA2, WPA3, WPA2-Ent, ...).
 

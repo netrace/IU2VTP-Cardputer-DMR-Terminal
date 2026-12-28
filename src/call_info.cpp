@@ -1,4 +1,5 @@
 #include "call_info.h"
+#include "time_util.h"
 
 #include <HTTPClient.h>
 #include <WiFi.h>
@@ -242,7 +243,7 @@ void callInfoNoteVoicePacket(uint32_t nowMs)
 void callInfoExpire(uint32_t nowMs)
 {
     const uint32_t last = s_lastVoicePacketMs;
-    if (!last || nowMs - last <= VOICE_HANG_MS) return;
+    if (!last || elapsedMs(nowMs, last) <= VOICE_HANG_MS) return;
 
     uint32_t ended = 0;
     {
