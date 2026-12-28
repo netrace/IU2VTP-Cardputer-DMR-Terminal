@@ -53,6 +53,8 @@ struct Settings {
     bool agcEnabled = true;      // RX loudness normalization
     uint8_t agcLevel = 1;        // 0 low, 1 medium, 2 high target loudness
     uint8_t agcMaxBoostDb = 12;  // 6, 12 or 18 dB over the old fixed level
+
+    uint8_t otaMode = 2;         // firmware updates: 0 off, 1 notify, 2 install automatically
 };
 
 extern Settings settings;

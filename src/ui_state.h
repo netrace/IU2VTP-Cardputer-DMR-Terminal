@@ -21,6 +21,7 @@ enum class UiMode : uint8_t {
     SLIDER,         // volume or brightness
     AUDIO,          // volume, microphone gain, AGC, microphone test
     SYSTEM_INFO,
+    UPDATE,         // firmware update from GitHub releases
     TEXT_INPUT,
 };
 
@@ -69,6 +70,7 @@ enum MenuItem : uint8_t {
     MI_WIFI,
     MI_BRIGHTNESS,
     MI_ROTATE,
+    MI_UPDATE,
     MI_INFO,
     MI_COUNT,
 };
@@ -114,6 +116,12 @@ struct UiState {
     bool pttWasDown = false;
 
     uint32_t volumeOverlayUntilMs = 0;   // quick volume popup on the home screen
+
+    // Firmware update policy (decided here, executed by ota_update).
+    uint32_t lastActivityMs = 0;         // last key, RX call or TX
+    uint32_t otaCountdownUntilMs = 0;    // automatic install countdown, 0 = none
+    char otaSkipTag[16] = "";            // ESC on the countdown: not this version again until reboot
+    char otaNotifiedTag[16] = "";        // "update available" notice already shown
 
     TextInput input;
 };

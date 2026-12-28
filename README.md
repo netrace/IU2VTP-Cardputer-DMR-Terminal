@@ -120,6 +120,22 @@ Private call mode is independent of the current talkgroup: switching TX mode nev
 
 The volume goes up to **200%**. Up to 100% nothing changes. Above 100% the firmware adds a software gain, linear up to twice the 100% level (+6 dB on normal speech), and the bar turns orange. Boosted audio goes through a soft limiter: below 75% of full scale it is untouched, above it the peaks are rounded smoothly instead of clipped, so loud voices get compressed and somewhat distorted rather than harsh. The boost also applies to the microphone test playback. It cannot make the speaker louder than its amplifier allows: past a point you mostly get more distortion.
 
+### Firmware updates over the air
+
+Settings > **Firmware update** shows the installed and the latest version. ENTER checks now, or installs when an update is available; LEFT/RIGHT choose the automatic mode:
+
+- **Install automatically** (default): a minute after Wi-Fi comes up, then every 12 hours, the Cardputer asks GitHub for the latest release of this project. When a newer one exists and the radio has been idle for a minute (no call, no PTT, no key), a 15 second countdown appears; ESC means *not now* (until the next restart), any activity postpones it. Then it downloads, verifies and restarts.
+- **Notify only**: shows *Update vX available* and waits for ENTER on the update screen.
+- **Off**: never contacts GitHub.
+
+How it stays safe:
+- Only plain releases newer than the installed one (`vX.Y.Z`, no pre-releases, never a downgrade). Only the application is replaced: Wi-Fi, networks, favorites and audio settings stay.
+- HTTPS with certificate verification (ESP-IDF root bundle) for github.com and its download host.
+- The image is written to the free OTA slot while its SHA-256 is computed, and is booted only if it matches the `.sha256` file of the release and ESP-IDF validates it. The running firmware is not touched until then. ESC cancels a download; PTT is blocked while downloading.
+- The new firmware confirms itself after 20 seconds of normal running. If it crashes or is reset before, the bootloader goes back to the previous firmware, which shows *Update vX failed* and does not install that version automatically again.
+
+The checksum comes from the same release as the image, so it protects against corrupted downloads, not against someone able to publish releases in this repository.
+
 ## First time setup
 
 Press **TAB** while typing a Wi-Fi password to show or hide it. Each new entry starts masked. Saved passwords are never displayed.
@@ -187,6 +203,7 @@ flowchart LR
 |---|---|---|---|
 | `net` | 0 | 6 | UDP socket (lwIP), Rewind state machine, both sequence spaces, TX packet pacing at 60 ms |
 | `lookup` | 0 | 1 | RadioID.net HTTPS requests, 32 entry identity cache |
+| `ota` | 0 | 1 | firmware update: checks GitHub releases, downloads and verifies into the free OTA slot |
 | `tx_voice` | 1 | 5 | microphone, blip25 encoder (32 KB stack), DMR interleave |
 | `rx_audio` | 1 | 4 | mbelib state, AGC, speaker streaming |
 | `loopTask` | 1 | 1 | UI only: keyboard, PTT, Wi-Fi manager, settings, rendering |
@@ -297,6 +314,8 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── notice.*                on screen messages from any task
 │   ├── web_server.*            web page, status JSON, WebSocket audio, settings API
 │   ├── web_config.*            PIN pairing, session token, commands to the UI task
+│   ├── ota_update.*            firmware update from GitHub releases, rollback confirm
+│   ├── ota_logic.h             release tags, versions, asset URLs, .sha256 parsing
 │   ├── mini_json.h             flat JSON reader for the settings API
 │   ├── web_assets.h            generated: gzipped page, script, decoder
 │   ├── ui_app.cpp              navigation, keys, actions
@@ -313,6 +332,7 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── tg_directory_test.cpp   host test
 │   ├── web_json_test.cpp       host test (settings API JSON parser)
 │   ├── speaker_gain_test.cpp   host test (volume law, boost soft limiter)
+│   ├── ota_logic_test.cpp      host test (update versions, tags, checksums)
 │   ├── gen_tg_directory.py     regenerates the talkgroup directory
 │   ├── ui_preview/             renders every screen on a PC
 │   └── web/                    web page, WebAssembly decoder, build_web.py
@@ -339,16 +359,20 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 
 ### Flashing a CI build
 
-Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
+Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups. Erase the OTA selector (`0xe000`) in the same command: after an over the air update the device runs from the second slot, and without the erase it would keep booting that one instead of the file you just wrote:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.7.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX erase-region 0xe000 0x2000
+```
+
+```bash
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.8.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.7.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.8.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -371,6 +395,7 @@ g++ -std=c++17 tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/t3 && /tmp/t3
 g++ -std=c++17 -Itools/ui_preview/mock -Isrc -Iinclude tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/t4 && /tmp/t4
 g++ -std=c++17 -Isrc tools/web_json_test.cpp -o /tmp/t5 && /tmp/t5
 g++ -std=c++17 -Isrc tools/speaker_gain_test.cpp -o /tmp/t6 && /tmp/t6
+g++ -std=c++17 -Isrc tools/ota_logic_test.cpp -o /tmp/t7 && /tmp/t7
 ```
 
 ```bash
@@ -386,10 +411,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.7.0
+v1.8.0
 ```
 
-v1.7.0 adds a volume boost up to 200%, with a soft limiter instead of hard clipping.
+v1.8.0 adds over the air updates from GitHub releases: automatic check, verified download (TLS and SHA-256), install when the radio is idle, automatic rollback if the new firmware does not start.
+
+v1.7.0 added a volume boost up to 200%, with a soft limiter instead of hard clipping.
 
 v1.6.0 added DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field. And it fixes Wi-Fi connections that failed at once with "timeout" when started from the Wi-Fi menu (they only worked after a restart).
 

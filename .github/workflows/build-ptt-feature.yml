@@ -19,6 +19,7 @@ on:
       - "tools/tg_directory_test.cpp"
       - "tools/web_json_test.cpp"
       - "tools/speaker_gain_test.cpp"
+      - "tools/ota_logic_test.cpp"
       - "tools/web/**"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
@@ -68,6 +69,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Isrc tools/speaker_gain_test.cpp -o /tmp/speaker_gain_test
           /tmp/speaker_gain_test
+
+      - name: OTA update logic host test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Isrc tools/ota_logic_test.cpp -o /tmp/ota_logic_test
+          /tmp/ota_logic_test
 
       - name: Web settings JSON parser host test
         run: |

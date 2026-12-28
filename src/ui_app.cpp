@@ -11,6 +11,7 @@
 #include "hal/lcd_st7789.h"
 #include "net_rewind.h"
 #include "notice.h"
+#include "ota_update.h"
 #include "rtos.h"
 #include "settings.h"
 #include "tg_directory.h"
@@ -18,6 +19,7 @@
 #include "ui.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
+#include "time_util.h"
 #include "web_config.h"
 #include "wifi_mgr.h"
 
@@ -253,6 +255,10 @@ void toggleTxMode()
 
 void pttPressed()
 {
+    if (otaDownloading()) {
+        noticeError("Firmware update in progress");
+        return;
+    }
     if (txVoiceMicTestPhase() != MIC_TEST_IDLE) {
         noticeError("Microphone test running");
         return;
@@ -562,6 +568,7 @@ void handleMenu(const Keys& k)
             settingsSave();
             ui::gfxSetFlip(settings.lcdFlip);
             return;
+        case MI_UPDATE:      navigateTo(UiMode::UPDATE); return;
         case MI_INFO:        navigateTo(UiMode::SYSTEM_INFO); return;
     }
 }
@@ -939,6 +946,41 @@ void handleAudio(const Keys& k)
     }
 }
 
+// Settings > Firmware update.
+void handleUpdate(const Keys& k)
+{
+    const OtaStatus st = otaStatus();
+    if (k.esc || k.del) {
+        if (st.state == OtaState::DOWNLOADING) {
+            otaCancel();
+            noticePost("Update cancelled");
+            return;
+        }
+        navigateBack(UiMode::MENU);
+        return;
+    }
+    const int dir = k.right || k.base == '=' ? 1 : (k.left || k.base == '-') ? -1 : 0;
+    if (dir) {
+        settings.otaMode = (uint8_t)((settings.otaMode + 3 + dir) % 3);
+        g_ui.otaCountdownUntilMs = 0;
+        settingsMarkDirty();
+        return;
+    }
+    if (!k.enter) return;
+    if (otaBusy()) return;
+    if (!wifiConnected()) {
+        noticeError("Wi-Fi not connected");
+        return;
+    }
+    if (st.state == OtaState::AVAILABLE) {
+        if (txBlocksChanges("firmware")) return;
+        g_ui.otaCountdownUntilMs = 0;
+        otaRequestInstall();
+    } else {
+        otaRequestCheck();
+    }
+}
+
 void handleSimpleBack(const Keys& k)
 {
     if (k.esc || k.del || k.enter) navigateBack(UiMode::MENU);
@@ -1007,6 +1049,21 @@ void serviceWifiConnect()
 
 void dispatchKeys(const Keys& k)
 {
+    // ESC postpones an automatic update countdown, or cancels a download
+    // started from anywhere but the update screen (which handles its own).
+    const bool escKey = k.esc && (k.fn || g_ui.mode != UiMode::TEXT_INPUT);
+    if (escKey && g_ui.otaCountdownUntilMs) {
+        snprintf(g_ui.otaSkipTag, sizeof(g_ui.otaSkipTag), "%s", otaStatus().latest);
+        g_ui.otaCountdownUntilMs = 0;
+        noticePost("Update postponed: Settings > Firmware update");
+        return;
+    }
+    if (escKey && g_ui.mode != UiMode::UPDATE && otaStatus().state == OtaState::DOWNLOADING) {
+        otaCancel();
+        noticePost("Update cancelled");
+        return;
+    }
+
     // ESC dismisses a web pairing PIN shown over any screen.
     char pin[7];
     if (k.esc && (k.fn || g_ui.mode != UiMode::TEXT_INPUT) && webPairPin(pin, nullptr)) {
@@ -1028,6 +1085,7 @@ void dispatchKeys(const Keys& k)
         case UiMode::SLIDER:       handleSlider(k); break;
         case UiMode::AUDIO:        handleAudio(k); break;
         case UiMode::SYSTEM_INFO:  handleSimpleBack(k); break;
+        case UiMode::UPDATE:       handleUpdate(k); break;
         case UiMode::TEXT_INPUT:   handleTextInput(k); break;
     }
 }
@@ -1179,6 +1237,75 @@ static void serviceWebCommands()
     webCmdDone(res);
 }
 
+// When to check GitHub and when to install (ota_update.h does the work).
+static void serviceOta(uint32_t nowMs)
+{
+    static uint32_t wifiUpSinceMs = 0;
+    if (rxTrafficActive() || txVoiceActive() || txVoiceMicTestPhase() != MIC_TEST_IDLE)
+        g_ui.lastActivityMs = nowMs;
+
+    if (!wifiConnected()) {
+        wifiUpSinceMs = 0;
+        g_ui.otaCountdownUntilMs = 0;
+        return;
+    }
+    if (!wifiUpSinceMs) wifiUpSinceMs = nowMs ? nowMs : 1;
+    if (settings.otaMode == OTA_MODE_OFF) {
+        g_ui.otaCountdownUntilMs = 0;
+        return;
+    }
+
+    const OtaStatus st = otaStatus();
+    // First check a minute after Wi-Fi comes up, then every 12 hours
+    // (every hour while GitHub could not be reached).
+    const uint32_t interval = st.state == OtaState::FAILED && !st.latest[0]
+                                  ? 3600UL * 1000 : OTA_CHECK_INTERVAL_MS;
+    const bool due = !st.checked ? elapsedMs(nowMs, wifiUpSinceMs) >= OTA_FIRST_CHECK_MS
+                                 : elapsedMs(nowMs, st.lastCheckMs) >= interval;
+    if (due && !otaBusy() && !g_ui.otaCountdownUntilMs) {
+        otaRequestCheck();
+        return;
+    }
+
+    if (st.state != OtaState::AVAILABLE) {
+        g_ui.otaCountdownUntilMs = 0;
+        return;
+    }
+    const bool autoInstall = settings.otaMode == OTA_MODE_AUTO && !otaTagFailedBefore(st.latest) &&
+                             strcmp(g_ui.otaSkipTag, st.latest) != 0;
+    if (!autoInstall) {
+        if (strcmp(g_ui.otaNotifiedTag, st.latest) != 0) {
+            snprintf(g_ui.otaNotifiedTag, sizeof(g_ui.otaNotifiedTag), "%s", st.latest);
+            char msg[56];
+            snprintf(msg, sizeof(msg), "Update %s available: Settings > Firmware update", st.latest);
+            noticePost(msg, 6000);
+        }
+        return;
+    }
+
+    // Automatic install: only after a minute without calls, PTT or keys,
+    // and after a countdown that any activity or ESC interrupts.
+    if (!g_ui.otaCountdownUntilMs) {
+        const bool idle = elapsedMs(nowMs, g_ui.lastActivityMs) >= OTA_IDLE_BEFORE_INSTALL_MS &&
+                          g_ui.mode != UiMode::TEXT_INPUT;
+        if (idle) {
+            g_ui.otaCountdownUntilMs = (nowMs + OTA_COUNTDOWN_MS) | 1;
+            Serial.printf("[OTA] installing %s in %lu s unless cancelled\n", st.latest,
+                          (unsigned long)(OTA_COUNTDOWN_MS / 1000));
+        }
+        return;
+    }
+    const uint32_t startMs = g_ui.otaCountdownUntilMs - OTA_COUNTDOWN_MS;
+    if ((int32_t)(g_ui.lastActivityMs - startMs) > 0) {
+        g_ui.otaCountdownUntilMs = 0;   // someone is using the radio: wait again
+        return;
+    }
+    if ((int32_t)(nowMs - g_ui.otaCountdownUntilMs) >= 0) {
+        g_ui.otaCountdownUntilMs = 0;
+        otaRequestInstall();
+    }
+}
+
 void uiService(uint32_t nowMs)
 {
     static uint32_t lastFrameMs = 0;
@@ -1191,6 +1318,7 @@ void uiService(uint32_t nowMs)
     while (hal::keyboardNext(ev)) {
         dispatchKeys(toKeys(ev));
         anyKey = true;
+        g_ui.lastActivityMs = millis();
     }
 
     const bool wifiUiBusy = g_ui.mode == UiMode::WIFI_SCAN ||
@@ -1200,6 +1328,7 @@ void uiService(uint32_t nowMs)
     wifiMgrService(nowMs, !wifiUiBusy);
     serviceWifiConnect();
     serviceWebCommands();
+    serviceOta(nowMs);
     callInfoExpire(nowMs);
 
     // Render at most 20 fps; unchanged bands are not pushed at all.

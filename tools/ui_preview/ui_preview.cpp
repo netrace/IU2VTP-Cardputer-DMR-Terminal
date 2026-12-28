@@ -11,6 +11,7 @@
 #include "rx_audio.h"
 #include "settings.h"
 #include "tx_voice.h"
+#include "ota_update.h"
 #include "ui_gfx.h"
 #include "ui_state.h"
 #include "wifi_mgr.h"
@@ -62,6 +63,9 @@ bool wifiConfigured() { return settings.wifi.ssid[0]; }
 bool wifiScanRunning() { return false; }
 uint8_t wifiScanCount() { return g_scan.size(); }
 const WifiScanEntry& wifiScanEntry(uint8_t i) { return g_scan[i]; }
+OtaStatus g_ota;
+OtaStatus otaStatus() { return g_ota; }
+bool otaTagFailedBefore(const char*) { return false; }
 bool g_pairPin = false;
 bool webPairPin(char pin[7], uint32_t* msLeft) {
   if (!g_pairPin) return false;
@@ -191,5 +195,15 @@ int main() {
   g_wifi = true; g_pairPin = true;
   shot("23_web_pairing_pin", UiMode::MAIN);
   g_pairPin = false;
+  g_fakeMillis += 20000;   // let the earlier notice expire
+  g_ota.checked = true; g_ota.state = OtaState::AVAILABLE; snprintf(g_ota.latest, 16, "v1.8.0");
+  g_ui.menuIndex = MI_UPDATE; shot("24_menu_update_available", UiMode::MENU);
+  shot("25_update_available", UiMode::UPDATE);
+  g_ota.state = OtaState::DOWNLOADING; g_ota.total = 1612000; g_ota.done = 702000;
+  shot("26_update_downloading", UiMode::UPDATE);
+  shot("27_home_update_progress", UiMode::MAIN);
+  g_ota.state = OtaState::AVAILABLE; g_ui.otaCountdownUntilMs = g_fakeMillis + 11500;
+  shot("28_home_update_countdown", UiMode::MAIN);
+  g_ui.otaCountdownUntilMs = 0; g_ota = OtaStatus();
   return 0;
 }

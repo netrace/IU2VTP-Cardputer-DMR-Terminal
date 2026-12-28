@@ -12,6 +12,7 @@
 #include "call_info.h"
 #include "dmr_ambe_mapping.h"
 #include "net_rewind.h"
+#include "ota_update.h"
 #include "notice.h"
 #include "rtos.h"
 #include "rx_audio.h"
@@ -119,6 +120,7 @@ void setup()
     if (!rxAudioBegin()) halt("rx_audio task");
     if (!txVoiceBegin()) halt("tx_voice task");
     if (!netBegin()) halt("net task");
+    if (!otaBegin()) halt("ota task");
     wifiMgrBegin();
 
     Serial.printf("[BOOT] tasks started, free heap %u\n", (unsigned)ESP.getFreeHeap());
@@ -133,6 +135,7 @@ void loop()
     const uint32_t now = millis();
     uiService(now);
     settingsService(now);
+    otaConfirmService(now);
     webServerService();
 
     if (now - lastStatsMs >= 10000) {

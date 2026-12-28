@@ -81,6 +81,7 @@ void settingsSave()
     prefs.putBool("agcon", settings.agcEnabled);
     prefs.putUChar("agclvl", settings.agcLevel);
     prefs.putUChar("agcmax", settings.agcMaxBoostDb);
+    prefs.putUChar("otamode", settings.otaMode);
     prefs.putBytes("tgnames", settings.favoriteNames, sizeof(settings.favoriteNames));
     prefs.end();
     s_dirty = false;
@@ -134,6 +135,8 @@ void settingsLoad()
     settings.agcEnabled = prefs.getBool("agcon", true);
     settings.agcLevel = prefs.getUChar("agclvl", 1);
     settings.agcMaxBoostDb = prefs.getUChar("agcmax", 12);
+    settings.otaMode = prefs.getUChar("otamode", 2);
+    if (settings.otaMode > 2) settings.otaMode = 2;
     if (settings.micGainDb < -6 || settings.micGainDb > 12) settings.micGainDb = 2;
     if (settings.agcLevel > 2) settings.agcLevel = 1;
     if (settings.agcMaxBoostDb != 6 && settings.agcMaxBoostDb != 12 && settings.agcMaxBoostDb != 18)

@@ -7,6 +7,7 @@
 #include "app_config.h"
 #include "call_info.h"
 #include "net_rewind.h"
+#include "ota_update.h"
 #include "rtos.h"
 #include "rx_audio.h"
 #include "settings.h"
@@ -306,6 +307,18 @@ void menuRow(int i, ListRow& r)
             snprintf(r.left, sizeof(r.left), "Rotate display");
             snprintf(r.right, sizeof(r.right), "%s", settings.lcdFlip ? "180" : "0");
             break;
+        case MI_UPDATE: {
+            static const char* const MODES[3] = {"off", "notify", "auto"};
+            const OtaStatus st = otaStatus();
+            snprintf(r.left, sizeof(r.left), "Firmware update");
+            if (st.state == OtaState::AVAILABLE) {
+                snprintf(r.right, sizeof(r.right), "%.10s new!", st.latest);
+                r.color = C_WARN;
+            } else {
+                snprintf(r.right, sizeof(r.right), "%s", MODES[settings.otaMode % 3]);
+            }
+            break;
+        }
         case MI_INFO:
             snprintf(r.left, sizeof(r.left), "System info");
             snprintf(r.right, sizeof(r.right), "v%s", APP_VERSION);
@@ -673,6 +686,82 @@ void renderSlider()
     if (vol && pct > 100) text(14, 96, "Software boost: may distort", C_WARN);
 }
 
+const char* otaStateText(const OtaStatus& st)
+{
+    switch (st.state) {
+        case OtaState::IDLE:        return st.checked ? "" : "Not checked yet";
+        case OtaState::CHECKING:    return "Checking GitHub...";
+        case OtaState::UP_TO_DATE:  return "Up to date";
+        case OtaState::AVAILABLE:   return otaTagFailedBefore(st.latest)
+                                        ? "Failed to start before: install by hand only"
+                                        : "Update available";
+        case OtaState::DOWNLOADING: return st.total ? "Downloading and verifying..." : "Connecting...";
+        case OtaState::REBOOTING:   return "Verified. Restarting...";
+        case OtaState::FAILED:      return st.error[0] ? st.error : "Failed";
+    }
+    return "";
+}
+
+void renderUpdate()
+{
+    static const char* const MODES[3] = {"Off", "Notify only", "Install automatically"};
+    const OtaStatus st = otaStatus();
+    const bool busy = st.state == OtaState::DOWNLOADING || st.state == OtaState::REBOOTING;
+    drawScreenChrome("Firmware update",
+                     busy ? "ESC=cancel download" : st.state == OtaState::AVAILABLE
+                         ? "ENTER=install now  L/R=auto mode" : "ENTER=check now  L/R=auto mode",
+                     "ESC=back  source: GitHub releases");
+    char buf[48];
+    snprintf(buf, sizeof(buf), "v%s", APP_VERSION);
+    text(6, 24, "Installed", C_DIM);
+    text(78, 24, buf, C_TEXT);
+    text(6, 38, "Latest", C_DIM);
+    text(78, 38, st.latest[0] ? st.latest : "?",
+         st.state == OtaState::AVAILABLE ? C_WARN : C_TEXT);
+
+    const uint16_t sc = st.state == OtaState::FAILED ? C_ERR
+                      : st.state == OtaState::AVAILABLE ? C_WARN
+                      : st.state == OtaState::UP_TO_DATE ? C_OK : C_ACCENT;
+    textFit(6, 54, SCREEN_W - 12, otaStateText(st), sc);
+    if (busy && st.total) {
+        drawBar(6, 68, SCREEN_W - 12, 10, st.done, st.total, C_ACCENT);
+        snprintf(buf, sizeof(buf), "%lu / %lu KB", (unsigned long)(st.done / 1024),
+                 (unsigned long)(st.total / 1024));
+        textRight(SCREEN_W - 6, 82, buf, C_DIM);
+    }
+    snprintf(buf, sizeof(buf), "Auto: < %s >", MODES[settings.otaMode % 3]);
+    text(6, 96, buf, C_TEXT);
+}
+
+// Automatic install countdown, or download progress, over any screen.
+static void drawOtaOverlay()
+{
+    const OtaStatus st = otaStatus();
+    const bool busy = st.state == OtaState::DOWNLOADING || st.state == OtaState::REBOOTING;
+    if (g_ui.mode == UiMode::UPDATE || (!busy && !g_ui.otaCountdownUntilMs)) return;
+    auto& g = gfx();
+    const int x = 16, y = 30, w = SCREEN_W - 32, h = 66;
+    g.fillRoundRect(x, y, w, h, 5, C_PANEL);
+    g.drawRoundRect(x, y, w, h, 5, C_WARN);
+    char buf[48];
+    if (busy) {
+        snprintf(buf, sizeof(buf), "Updating to %s", st.latest);
+        text(x + 8, y + 8, buf, C_WARN);
+        drawBar(x + 8, y + 26, w - 16, 10, st.done, st.total ? st.total : 1, C_ACCENT);
+        text(x + 8, y + 42, st.state == OtaState::REBOOTING ? "Verified, restarting..."
+                                                             : "Do not power off", C_TEXT);
+        text(x + 8, y + 54, "ESC = cancel", C_FAINT);
+    } else {
+        const int32_t left = (int32_t)(g_ui.otaCountdownUntilMs - millis());
+        snprintf(buf, sizeof(buf), "Firmware %s available", st.latest);
+        text(x + 8, y + 8, buf, C_WARN);
+        snprintf(buf, sizeof(buf), "Installing in %ld s", (long)(left > 0 ? (left + 999) / 1000 : 0));
+        text(x + 8, y + 26, buf, C_TEXT, 1);
+        text(x + 8, y + 42, "The radio restarts when done", C_DIM);
+        text(x + 8, y + 54, "ESC = not now", C_FAINT);
+    }
+}
+
 void renderInfo()
 {
     drawScreenChrome("System info", "", "ESC=back");
@@ -795,7 +884,9 @@ void renderCurrentScreen()
         case UiMode::SLIDER:       renderSlider(); break;
         case UiMode::AUDIO:        renderAudio(); break;
         case UiMode::SYSTEM_INFO:  renderInfo(); break;
+        case UiMode::UPDATE:       renderUpdate(); break;
         case UiMode::TEXT_INPUT:   renderTextInput(); break;
     }
+    drawOtaOverlay();
     drawWebPairing();
 }
