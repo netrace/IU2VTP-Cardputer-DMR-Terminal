@@ -147,4 +147,5 @@ When user-visible behavior changes:
 - bump `APP_VERSION`,
 - update README/docs,
 - keep firmware artifact names versioned,
+- attach `IU2VTP_Cardputer_DMR_Terminal_v<version>_THIRD_PARTY_NOTICES.txt` (from the CI artifact) to every release, and update `THIRD_PARTY_NOTICES.md` and `LICENSES/` when third party code is added or changed (mbelib ISC and the other licenses require their notices with the compiled firmware),
 - do not claim live TX validation unless actually tested.

@@ -5,6 +5,7 @@
 //   GET  /            page (gzip, from flash)
 //   GET  /app.js      page logic
 //   GET  /ambe.wasm   AMBE+2 decoder compiled to WebAssembly
+//   GET  /licenses    third party notices and license texts (plain text)
 //   GET  /api/status  JSON: network, talkgroup, current caller, last heard
 //   WS   /ws          raw DMR AMBE packets, decoded in the browser
 //

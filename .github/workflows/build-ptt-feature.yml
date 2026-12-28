@@ -21,6 +21,9 @@ on:
       - "tools/speaker_gain_test.cpp"
       - "tools/ota_logic_test.cpp"
       - "tools/web/**"
+      - "THIRD_PARTY_NOTICES.md"
+      - "LICENSES/**"
+      - "LICENSE"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
   workflow_dispatch:
@@ -176,6 +179,11 @@ jobs:
             0xe000 "$BOOT_APP0" \
             0x10000 "$NAME"
           sha256sum "$FULL" > "$FULL.sha256"
+          # Third party notices (mbelib ISC, blip25 MIT, LGPL/Apache texts):
+          # their licenses require them to travel with the compiled firmware.
+          NOTICES="IU2VTP_Cardputer_DMR_Terminal_v${VERSION}_THIRD_PARTY_NOTICES.txt"
+          python3 tools/web/build_web.py --licenses "$NOTICES"
+          echo "notices=$NOTICES" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "full=$FULL" >> "$GITHUB_OUTPUT"
@@ -189,6 +197,7 @@ jobs:
             ${{ steps.fw.outputs.name }}.sha256
             ${{ steps.fw.outputs.full }}
             ${{ steps.fw.outputs.full }}.sha256
+            ${{ steps.fw.outputs.notices }}
           if-no-files-found: error
 
       - name: Upload firmware ELF (symbols, to decode crash backtraces)

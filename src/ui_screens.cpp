@@ -764,7 +764,7 @@ static void drawOtaOverlay()
 
 void renderInfo()
 {
-    drawScreenChrome("System info", "", "ESC=back");
+    drawScreenChrome("System info", "Licenses: cardputer-dmr.local/licenses", "ESC=back");
     const NetStatus ns = netStatus();
     const RxAudioStats rx = rxAudioStats();
     char ip[16], srv[16], buf[56];

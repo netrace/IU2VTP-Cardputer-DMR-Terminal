@@ -35,6 +35,8 @@ struct Asset {
 const Asset ASSET_INDEX = {WEB_INDEX_HTML, sizeof(WEB_INDEX_HTML), "text/html; charset=utf-8"};
 const Asset ASSET_APP = {WEB_APP_JS, sizeof(WEB_APP_JS), "application/javascript"};
 const Asset ASSET_WASM = {WEB_AMBE_WASM, sizeof(WEB_AMBE_WASM), "application/wasm"};
+// Third party notices (mbelib ISC, blip25 MIT, ...) travel with the firmware.
+const Asset ASSET_LICENSES = {WEB_LICENSES_TXT, sizeof(WEB_LICENSES_TXT), "text/plain; charset=utf-8"};
 
 // ------------------------------------------------------------
 // WebSocket listeners
@@ -530,6 +532,7 @@ bool startServer()
     addRoute("/index.html", assetHandler, (void*)&ASSET_INDEX);
     addRoute("/app.js", assetHandler, (void*)&ASSET_APP);
     addRoute("/ambe.wasm", assetHandler, (void*)&ASSET_WASM);
+    addRoute("/licenses", assetHandler, (void*)&ASSET_LICENSES);
     addRoute("/api/status", statusHandler, nullptr);
     addRoute("/ws", wsHandler, nullptr, true);
     addRoute("/api/pair/start", pairStartHandler, nullptr, false, HTTP_POST);

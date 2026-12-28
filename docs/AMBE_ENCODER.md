@@ -25,11 +25,20 @@ Three DMR-ordered 9-byte frames are concatenated into each 27-byte Rewind `0x092
 
 The Rust encoder requires more stack than the Arduino default loop task. Since v1.2.0 it runs in the dedicated `tx_voice` FreeRTOS task with a 32 KiB stack (`rtos::STACK_TX_VOICE`), so the UI loop task keeps a small stack.
 
-## Patent notice
+## Patent notice and provenance
 
 The upstream project documents that its AMBE+2 implementation may read on active patent claims and identifies US8359197 with an anticipated expiration date of 2028-05-20.
 
-This repository does not make an independent legal conclusion. Builders/distributors should review the upstream patent notice and perform their own due diligence.
+Upstream also states, in `PATENT_NOTICE.md` and `ATTRIBUTION.md` of the crate:
+
+- the source is provided for research and educational purposes, and executable objects compiled from it, and running them, may be covered by patents;
+- the codec engine (`src/engine/`, analysis and synthesis, and the AMBE+2 vector quantizer tables) was recovered by reverse engineering a compiled image of the DVSI reference software vocoder, not written from the TIA-102 specifications; the wire layer (framing, FEC, bit interpretation) is written from the published standard.
+
+The compiled firmware of this project, including the release binaries, contains that encoder. RX decoding uses mbelib, which carries its own patent notice of the same kind.
+
+This repository does not make an independent legal conclusion. Builders/distributors should review the upstream patent notice and attribution statement and perform their own due diligence.
+
+Licenses and notices of all third party code: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 Upstream:
 https://github.com/OpenBLIP25/blip25-vocoder
