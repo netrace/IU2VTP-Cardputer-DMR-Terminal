@@ -366,13 +366,13 @@ esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX erase-region 0xe000 0x2000
 ```
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.8.1.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.8.2.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.8.1_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.8.2_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -422,10 +422,12 @@ These licenses require their notices to travel with the compiled firmware too. T
 ## Current release
 
 ```text
-v1.8.1
+v1.8.2
 ```
 
-v1.8.1 ships the third party notices with the firmware: mbelib's ISC license (and those of blip25, the font and the ESP32 core) are now attached to every release, included in the CI artifacts and served by the device at `/licenses`.
+v1.8.2 updates the notices built into the firmware (`/licenses`) with the pointer to the separate notices of the early M5Stack based releases.
+
+v1.8.1 shipped the third party notices with the firmware: mbelib's ISC license (and those of blip25, the font and the ESP32 core) are now attached to every release, included in the CI artifacts and served by the device at `/licenses`.
 
 v1.8.0 added over the air updates from GitHub releases: automatic check, verified download (TLS and SHA-256), install when the radio is idle, automatic rollback if the new firmware does not start.
 
