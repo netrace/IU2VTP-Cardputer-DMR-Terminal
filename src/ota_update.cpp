@@ -1,7 +1,6 @@
 #include "ota_update.h"
 
 #include <Preferences.h>
-#include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
@@ -12,6 +11,11 @@
 #include "ota_logic.h"
 #include "time_util.h"
 #include "wifi_mgr.h"
+
+// ESP-IDF root certificate bundle (built into libmbedtls). Declared here
+// because the Arduino WiFiClientSecure library ships its own esp_crt_bundle.h
+// that hides the ESP-IDF one on the include path.
+extern "C" esp_err_t esp_crt_bundle_attach(void* conf);
 
 // Arduino core hook: keep a freshly installed image in PENDING_VERIFY so
 // that otaConfirmService() decides when it is good (rollback otherwise).
