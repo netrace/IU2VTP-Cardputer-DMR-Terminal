@@ -5,17 +5,11 @@
 #include <string.h>
 
 #include "board.h"
+#include "speaker_gain.h"
 
 namespace hal {
 
 namespace {
-
-// Speaker gain follows the vendor library law, out = in * 16 * v^2 * 255^2 / 2^36,
-// i.e. roughly (v / 257)^2, kept here as a Q15 factor.
-inline int32_t volumeToQ15(uint8_t v)
-{
-    return (int32_t)(((uint64_t)v * v * 1040400u) >> 21);
-}
 
 // Microphone: the vendor PDM path averages 2x oversampled data with a
 // magnification of 16, a net gain of about 8 after DC removal. That x8 is
@@ -86,10 +80,11 @@ void speakerStop()
 
 bool speakerRunning() { return s_spkRunning; }
 
-bool speakerWrite8k(const int16_t* pcm, size_t samples, uint8_t volume, TickType_t wait)
+bool speakerWrite8k(const int16_t* pcm, size_t samples, int32_t gainQ15, TickType_t wait)
 {
     if (!s_spkRunning) return false;
-    const int32_t g = volumeToQ15(volume);
+    const int32_t g = gainQ15;
+    const bool boosted = speakerGainBoosted(g);
 
     while (samples) {
         const size_t n = samples < SPK_CHUNK ? samples : SPK_CHUNK;
@@ -98,8 +93,8 @@ bool speakerWrite8k(const int16_t* pcm, size_t samples, uint8_t volume, TickType
         for (size_t i = 0; i < n; ++i) {
             const int32_t cur = pcm[i];
             // Linear interpolation 8 -> 16 kHz, then volume, both channels.
-            const int16_t mid = sat16((((prev + cur) >> 1) * g) >> 15);
-            const int16_t now = sat16((cur * g) >> 15);
+            const int16_t mid = speakerApplyGain((prev + cur) >> 1, g, boosted);
+            const int16_t now = speakerApplyGain(cur, g, boosted);
             *o++ = mid; *o++ = mid;
             *o++ = now; *o++ = now;
             prev = cur;

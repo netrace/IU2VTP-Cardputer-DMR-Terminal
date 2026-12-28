@@ -115,7 +115,7 @@ void setup()
     uiBegin();
 
     if (!callInfoBegin()) halt("call info");
-    if (!audioHwBegin(settings.speakerVolume)) halt("speaker");
+    if (!audioHwBegin(settings.speakerVolume, settings.volumeBoost)) halt("speaker");
     if (!rxAudioBegin()) halt("rx_audio task");
     if (!txVoiceBegin()) halt("tx_voice task");
     if (!netBegin()) halt("net task");

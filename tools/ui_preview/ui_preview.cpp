@@ -127,6 +127,9 @@ int main() {
 
   g_ui.volumeOverlayUntilMs = g_fakeMillis + 1000; settings.speakerVolume = 166;
   shot("03_home_volume_popup", UiMode::MAIN);
+  { const uint8_t v = settings.speakerVolume, b = settings.volumeBoost;
+    volumeSetPercent(175); shot("03b_home_volume_boost", UiMode::MAIN);
+    settings.speakerVolume = v; settings.volumeBoost = b; }
   g_ui.volumeOverlayUntilMs = 0;
 
   g_ci = CallInfo(); g_heard[0].active = false;
@@ -161,6 +164,9 @@ int main() {
   g_micPhase = MIC_TEST_PLAYING; shot("12d_audio_mic_test_play", UiMode::AUDIO);
   g_micPhase = MIC_TEST_IDLE;
   g_ui.slider = SliderTarget::VOLUME; shot("13_slider_volume", UiMode::SLIDER);
+  { const uint8_t v = settings.speakerVolume, b = settings.volumeBoost;
+    volumeSetPercent(160); shot("13b_slider_volume_boost", UiMode::SLIDER);
+    settings.speakerVolume = v; settings.volumeBoost = b; }
   g_ui.slider = SliderTarget::BRIGHTNESS; shot("14_slider_brightness", UiMode::SLIDER);
   shot("15_wifi_home", UiMode::WIFI_HOME);
   g_ui.input = TextInput(); snprintf(g_ui.input.title, 24, "Name (optional)"); snprintf(g_ui.input.buffer, 65, "Lombardia");

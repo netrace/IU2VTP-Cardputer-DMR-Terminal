@@ -18,6 +18,7 @@ on:
       - "tools/audio_agc_test.cpp"
       - "tools/tg_directory_test.cpp"
       - "tools/web_json_test.cpp"
+      - "tools/speaker_gain_test.cpp"
       - "tools/web/**"
       - "codec/blip25_ffi/**"
       - ".github/workflows/build-ptt-feature.yml"
@@ -62,6 +63,11 @@ jobs:
           g++ -std=c++17 -Wall -Itools/ui_preview/mock -Isrc -Iinclude \
             tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/tg_directory_test
           /tmp/tg_directory_test
+
+      - name: Speaker volume boost and soft limiter host test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Isrc tools/speaker_gain_test.cpp -o /tmp/speaker_gain_test
+          /tmp/speaker_gain_test
 
       - name: Web settings JSON parser host test
         run: |

@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define IU2VTP_APP_VERSION "1.6.0"
+#define IU2VTP_APP_VERSION "1.7.0"
 
 static constexpr const char* APP_NAME = "IU2VTP Cardputer DMR Terminal";
 static constexpr const char* APP_VERSION = IU2VTP_APP_VERSION;
@@ -25,6 +25,8 @@ static constexpr uint32_t DMR_ID_MAX = 0xFFFFFFu;
 
 // Wi-Fi.
 static constexpr uint8_t MAX_WIFI_SCAN = 20;
+// Speaker volume range in percent; above 100 % is a soft limited software boost.
+static constexpr uint8_t VOLUME_MAX_PERCENT = 200;
 static constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 static constexpr uint32_t WIFI_RECONNECT_INTERVAL_MS = 10000;
 

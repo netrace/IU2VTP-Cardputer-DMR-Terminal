@@ -73,6 +73,7 @@ void settingsSave()
     prefs.putBytes("tgs", settings.favoriteTGs, sizeof(settings.favoriteTGs));
     prefs.putBytes("wifi", &settings.wifi, sizeof(settings.wifi));
     prefs.putUChar("volume", settings.speakerVolume);
+    prefs.putUChar("volboost", settings.volumeBoost);
     prefs.putUInt("privid", settings.privateId);
     prefs.putBool("lcdflip", settings.lcdFlip);
     prefs.putUChar("bright", settings.brightness);
@@ -123,6 +124,9 @@ void settingsLoad()
     prefs.getBytes("tgs", settings.favoriteTGs, sizeof(settings.favoriteTGs));
     prefs.getBytes("wifi", &settings.wifi, sizeof(settings.wifi));
     settings.speakerVolume = prefs.getUChar("volume", 170);
+    settings.volumeBoost = prefs.getUChar("volboost", 0);
+    if (settings.volumeBoost > VOLUME_MAX_PERCENT - 100) settings.volumeBoost = VOLUME_MAX_PERCENT - 100;
+    if (settings.volumeBoost) settings.speakerVolume = 255;
     settings.privateId = prefs.getUInt("privid", 0);
     settings.lcdFlip = prefs.getBool("lcdflip", false);
     settings.brightness = prefs.getUChar("bright", 200);
@@ -359,12 +363,19 @@ const char* favoriteName(uint32_t tg)
 
 uint8_t volumePercent()
 {
+    if (settings.volumeBoost) return (uint8_t)(100 + settings.volumeBoost);
     return (uint8_t)((settings.speakerVolume * 100 + 127) / 255);
 }
 
 void volumeSetPercent(int percent)
 {
     if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
+    if (percent > VOLUME_MAX_PERCENT) percent = VOLUME_MAX_PERCENT;
+    if (percent > 100) {
+        settings.speakerVolume = 255;
+        settings.volumeBoost = (uint8_t)(percent - 100);
+        return;
+    }
+    settings.volumeBoost = 0;
     settings.speakerVolume = (uint8_t)((percent * 255 + 50) / 100);
 }

@@ -8,7 +8,8 @@
 
 #include <Arduino.h>
 
-bool audioHwBegin(uint8_t volume);
+// volume: stored 0..255 level; boostPercent: 0..100 software boost over 100 %.
+bool audioHwBegin(uint8_t volume, uint8_t boostPercent);
 
 // Streams 8 kHz mono PCM to the speaker. Fails fast (drops) while TX owns
 // the audio path.
@@ -21,4 +22,4 @@ void audioHwReleaseFromTx();     // restarts the speaker
 // Plays 8 kHz PCM while tx_voice holds the audio path (microphone test).
 bool audioHwPlayHeld(const int16_t* pcm8k, size_t samples);
 
-void audioHwSetVolume(uint8_t volume);
+void audioHwSetVolume(uint8_t volume, uint8_t boostPercent);

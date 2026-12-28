@@ -224,7 +224,7 @@ void stepNetwork(int delta)
 void changeVolume(int deltaPercent)
 {
     volumeSetPercent(volumePercent() + deltaPercent);
-    audioHwSetVolume(settings.speakerVolume);
+    audioHwSetVolume(settings.speakerVolume, settings.volumeBoost);
     settingsMarkDirty();   // debounced NVS write
 }
 
@@ -880,7 +880,7 @@ void handleSlider(const Keys& k)
 
 void applyAudioSettings()
 {
-    audioHwSetVolume(settings.speakerVolume);
+    audioHwSetVolume(settings.speakerVolume, settings.volumeBoost);
     hal::micSetGainDb(settings.micGainDb);
     agcApplySettings(settings.agcEnabled, settings.agcLevel, settings.agcMaxBoostDb);
 }

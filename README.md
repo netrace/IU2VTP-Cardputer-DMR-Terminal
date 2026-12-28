@@ -87,7 +87,7 @@ N               Choose the DMR network
 T / ENTER       Choose the talkgroup (favorites, or type a number)
 F               Add / remove the current TG from favorites
 H               Last heard
-- / =           Volume down / up (5% steps, on screen popup)
+- / =           Volume down / up (5% steps, on screen popup, 0 to 200%)
 UP / DOWN       Previous / next favorite TG
 LEFT / RIGHT    Previous / next ready network
 M               Settings menu
@@ -108,13 +108,17 @@ On every list: UP/DOWN move, ENTER selects, ESC (the `` ` `` key) goes back. In 
 | **Networks** | ENTER connects (opens the editor if the network is incomplete), `E` edits, `A` adds, `D` deletes. |
 | **Last heard** | The 20 most recent stations with name, location, TG and time. ENTER sets the station as private call destination (transmitting still needs PTT). |
 | **Settings** (`M`) | Networks, Talkgroups, Last heard, Audio, Private call ID, Wi-Fi, Brightness, Rotate display, System info. LEFT/RIGHT adjust volume and brightness directly in the list. |
-| **Audio** | Volume; microphone gain (-6 to +12 dB, default +2); RX auto level (AGC) on/off, loudness (low, medium, high) and max boost (+6, +12, +18 dB); **mic test "hear yourself"**: records 3 s with a live level meter through the TX chain (mic gain, AMBE+2 encoder) and plays it back through the RX chain (AMBE decoder, AGC, volume), so you hear yourself as other stations do and can tune every setting without going on air. LEFT/RIGHT or `-`/`=` adjust, settings are saved automatically. |
+| **Audio** | Volume 0 to 200% (above 100% see *Volume boost* below); microphone gain (-6 to +12 dB, default +2); RX auto level (AGC) on/off, loudness (low, medium, high) and max boost (+6, +12, +18 dB); **mic test "hear yourself"**: records 3 s with a live level meter through the TX chain (mic gain, AMBE+2 encoder) and plays it back through the RX chain (AMBE decoder, AGC, volume), so you hear yourself as other stations do and can tune every setting without going on air. LEFT/RIGHT or `-`/`=` adjust, settings are saved automatically. |
 
 **Parrot (echo test)**: search `parrot` in the directory and press ENTER on **9990 Parrot** (marked PRIV). The Parrot is a private call, not a talkgroup, so the terminal sets 9990 as private destination (PRIVATE mode) and keeps listening to your current TG: hold PTT, talk, release, and the Parrot plays your audio back. `C` returns to GROUP mode. TG 310997 is BrandMeister's North American group parrot.
 
 Talkgroup names come from the built in directory, so the home screen shows a name for any known TG, not only for favorites; a favorite's own label always wins. New installs start with 222 Italia, 91 World-wide, 92 Europe and 22221 Lombardia as favorites. The directory is generated from the BrandMeister API by `tools/gen_tg_directory.py` and compiled into flash (works offline); run the script again to refresh it.
 
 Private call mode is independent of the current talkgroup: switching TX mode never changes the TG you are listening to.
+
+### Volume boost
+
+The volume goes up to **200%**. Up to 100% nothing changes. Above 100% the firmware adds a software gain, linear up to twice the 100% level (+6 dB on normal speech), and the bar turns orange. Boosted audio goes through a soft limiter: below 75% of full scale it is untouched, above it the peaks are rounded smoothly instead of clipped, so loud voices get compressed and somewhat distorted rather than harsh. The boost also applies to the microphone test playback. It cannot make the speaker louder than its amplifier allows: past a point you mostly get more distortion.
 
 ## First time setup
 
@@ -308,6 +312,7 @@ Main types: `0x0000` keepalive, `0x0002` challenge, `0x0003` authentication (SHA
 │   ├── audio_agc_test.cpp      host test
 │   ├── tg_directory_test.cpp   host test
 │   ├── web_json_test.cpp       host test (settings API JSON parser)
+│   ├── speaker_gain_test.cpp   host test (volume law, boost soft limiter)
 │   ├── gen_tg_directory.py     regenerates the talkgroup directory
 │   ├── ui_preview/             renders every screen on a PC
 │   └── web/                    web page, WebAssembly decoder, build_web.py
@@ -337,13 +342,13 @@ IU2VTP_AMBE_RUST_LIB=/path/to/libiu2vtp_blip25_ffi.a pio run -e m5stack-stamps3
 Every CI run publishes `IU2VTP_Cardputer_DMR_Terminal_v<version>.bin` with its SHA-256. Writing only the application partition keeps your Wi-Fi, networks and talkgroups:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.6.0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x10000 IU2VTP_Cardputer_DMR_Terminal_v1.7.0.bin
 ```
 
 For a first install (or a device that ran other firmware) use the full image, which contains bootloader, partition table and application and is written at `0x0`. It erases saved settings, and also works with browser based ESP flashers:
 
 ```bash
-esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.6.0_full_0x0.bin
+esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write-flash 0x0 IU2VTP_Cardputer_DMR_Terminal_v1.7.0_full_0x0.bin
 ```
 
 Both files are attached to each [GitHub release](https://github.com/netrace/IU2VTP-Cardputer-DMR-Terminal/releases).
@@ -365,6 +370,7 @@ g++ -std=c++17 tools/audio_agc_test.cpp src/audio_agc.cpp -o /tmp/t3 && /tmp/t3
 ```bash
 g++ -std=c++17 -Itools/ui_preview/mock -Isrc -Iinclude tools/tg_directory_test.cpp src/tg_directory.cpp src/settings.cpp -o /tmp/t4 && /tmp/t4
 g++ -std=c++17 -Isrc tools/web_json_test.cpp -o /tmp/t5 && /tmp/t5
+g++ -std=c++17 -Isrc tools/speaker_gain_test.cpp -o /tmp/t6 && /tmp/t6
 ```
 
 ```bash
@@ -380,10 +386,12 @@ TX uses the MIT licensed `OpenBLIP25/blip25-vocoder` half rate 3600×2450 codec 
 ## Current release
 
 ```text
-v1.6.0
+v1.7.0
 ```
 
-v1.6.0 adds DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field. And it fixes Wi-Fi connections that failed at once with "timeout" when started from the Wi-Fi menu (they only worked after a restart).
+v1.7.0 adds a volume boost up to 200%, with a soft limiter instead of hard clipping.
+
+v1.6.0 added DMR network setup from the web page (add, edit, delete, select), protected by pairing with a PIN shown on the Cardputer. It also fixes text entry: `` ` `` and `~` can now be typed in passwords; Fn+` cancels a text field. And it fixes Wi-Fi connections that failed at once with "timeout" when started from the Wi-Fi menu (they only worked after a restart).
 
 v1.5.2 explained Wi-Fi failures: the notice shows the reason (for example `wrong password?` or `network not found`) and the network list shows each network's security type (WPA2, WPA3, WPA2-Ent, ...).
 

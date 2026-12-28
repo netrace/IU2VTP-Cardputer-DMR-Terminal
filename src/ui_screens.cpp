@@ -83,19 +83,34 @@ void privateContactName(uint32_t id, char* out, size_t len)
 }
 
 // Big centered value with a bar, used by the volume popup and the slider.
-void drawLevelPanel(int y, int h, const char* label, uint8_t percent, uint16_t color, bool framed)
+// Volume bar over 0..200 %: green up to 100 %, orange boost beyond, with a
+// tick at 100 % so the boost zone is obvious.
+void drawVolumeBar(int x, int y, int w, int h, uint8_t percent)
+{
+    auto& g = gfx();
+    const bool boost = percent > 100;
+    drawBar(x, y, w, h, percent, VOLUME_MAX_PERCENT, boost ? C_WARN : C_OK);
+    if (boost) {   // the part up to 100 % stays green
+        const int fill100 = (int)((uint64_t)(w - 2) * 100 / VOLUME_MAX_PERCENT);
+        g.fillRect(x + 1, y + 1, fill100, h - 2, C_OK);
+    }
+    const int tick = x + 1 + (int)((uint64_t)(w - 2) * 100 / VOLUME_MAX_PERCENT);
+    g.fillRect(tick, y - 2, 1, h + 4, C_TEXT);
+}
+
+void drawVolumePanel(int y, int h)
 {
     auto& g = gfx();
     const int x = 20, w = SCREEN_W - 40;
-    if (framed) {
-        g.fillRoundRect(x - 6, y, w + 12, h, 4, C_PANEL);
-        g.drawRoundRect(x - 6, y, w + 12, h, 4, color);
-    }
-    char pct[8];
-    snprintf(pct, sizeof(pct), "%u%%", percent);
-    text(x, y + 8, label, C_DIM);
-    textRight(x + w, y + 6, pct, C_TEXT, 2);
-    drawBar(x, y + h - 18, w, 11, percent, 100, color);
+    const uint8_t pct = volumePercent();
+    const uint16_t color = pct > 100 ? C_WARN : C_OK;
+    g.fillRoundRect(x - 6, y, w + 12, h, 4, C_PANEL);
+    g.drawRoundRect(x - 6, y, w + 12, h, 4, color);
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%u%%", pct);
+    text(x, y + 8, pct > 100 ? "Volume BOOST" : "Volume", pct > 100 ? C_WARN : C_DIM);
+    textRight(x + w, y + 6, buf, C_TEXT, 2);
+    drawVolumeBar(x, y + h - 18, w, 11, pct);
 }
 
 // ------------------------------------------------------------
@@ -249,7 +264,7 @@ void renderMain()
 
     // Quick volume popup over the content.
     if ((int32_t)(g_ui.volumeOverlayUntilMs - now) > 0)
-        drawLevelPanel(56, 44, "Volume", volumePercent(), C_OK, true);
+        drawVolumePanel(56, 44);
 }
 
 // ------------------------------------------------------------
@@ -651,9 +666,11 @@ void renderSlider()
     const uint8_t pct = vol ? volumePercent() : brightnessPercent();
     char buf[8];
     snprintf(buf, sizeof(buf), "%u%%", pct);
-    text((SCREEN_W - textWidth(buf, 4)) / 2, 30, buf, C_TEXT, 4);
-    drawBar(14, 74, SCREEN_W - 28, 16, pct, 100, vol ? C_OK : C_SELECT_TEXT);
+    text((SCREEN_W - textWidth(buf, 4)) / 2, 30, buf, vol && pct > 100 ? C_WARN : C_TEXT, 4);
+    if (vol) drawVolumeBar(14, 74, SCREEN_W - 28, 16, pct);
+    else drawBar(14, 74, SCREEN_W - 28, 16, pct, 100, C_SELECT_TEXT);
     if (vol && pct == 0) text(14, 96, "Muted", C_WARN);
+    if (vol && pct > 100) text(14, 96, "Software boost: may distort", C_WARN);
 }
 
 void renderInfo()

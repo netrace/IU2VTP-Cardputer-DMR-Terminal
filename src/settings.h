@@ -43,7 +43,8 @@ struct Settings {
     uint32_t activeTG = 222;     // current group TG, persisted as "currenttg"
 
     uint32_t privateId = 0;      // private TX destination, never alters activeTG
-    uint8_t speakerVolume = 170; // 0..255
+    uint8_t speakerVolume = 170; // 0..255 (0..100 %)
+    uint8_t volumeBoost = 0;     // 0..100: software boost over 100 %, needs speakerVolume 255
     bool lcdFlip = false;        // rotate the display 180 degrees
     uint8_t brightness = 200;    // LCD backlight 0..255
 
@@ -84,7 +85,8 @@ void favoriteDelete(uint8_t index);
 int favoriteFind(uint32_t tg);                 // index or -1
 const char* favoriteName(uint32_t tg);         // label or "" when none
 
-// Volume shown to the user as 0..100 %, stored as the raw 0..255 value.
+// Volume shown to the user as 0..200 %: 0..100 % is the raw 0..255 level,
+// above that the software boost (volumeBoost), up to twice the 100 % gain.
 uint8_t volumePercent();
 void volumeSetPercent(int percent);
 

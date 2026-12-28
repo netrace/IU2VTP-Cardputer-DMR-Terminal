@@ -16,9 +16,10 @@ constexpr uint32_t MIC_RATE = 16000;
 bool speakerStart();
 void speakerStop();
 bool speakerRunning();
-// Plays 8 kHz mono PCM. Blocks while the DMA ring is full (natural pacing).
-// Returns false on timeout.
-bool speakerWrite8k(const int16_t* pcm, size_t samples, uint8_t volume, TickType_t wait);
+// Plays 8 kHz mono PCM with a Q15 gain from speakerGainQ15() (speaker_gain.h;
+// above unity the soft limiter is applied). Blocks while the DMA ring is
+// full (natural pacing). Returns false on timeout.
+bool speakerWrite8k(const int16_t* pcm, size_t samples, int32_t gainQ15, TickType_t wait);
 
 bool micStart();
 void micSetGainDb(int db);   // 0 dB = reference gain (x8)
