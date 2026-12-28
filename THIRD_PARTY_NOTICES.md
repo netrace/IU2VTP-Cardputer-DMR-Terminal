@@ -4,6 +4,8 @@ The IU2VTP Cardputer DMR Terminal firmware (`IU2VTP_Cardputer_DMR_Terminal_v*.bi
 
 The project's own code is under the MIT license (see `LICENSE`). Full texts of the Apache 2.0 and LGPL 2.1 licenses are in `LICENSES/`.
 
+Releases v1.0.3, v1.1.0 and v1.1.1 were built on the M5Stack libraries and carry more components: see `docs/THIRD_PARTY_NOTICES_v1.0_v1.1.md`, also attached to those releases.
+
 | Component | Used for | License | In |
 |---|---|---|---|
 | mbelib (classic, modified) | AMBE+2 voice decoding (RX), also compiled to WebAssembly for the web page | ISC | `lib/mbelib_classic/`, firmware, web page |
